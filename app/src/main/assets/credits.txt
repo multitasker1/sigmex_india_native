@@ -1,0 +1,27 @@
+CREDITS & LICENSES
+
+Works marked "CC BY 4.0" / "CC BY 3.0" are licensed under Creative Commons Attribution licenses:
+https://creativecommons.org/licenses/by/4.0/
+
+CHARACTERS (21 Animated Operatives — 11 Men + 10 Women):
+- Modular Men Pack (11 GLB models: Adventurer, Astronaut, BeachCharacter, BusinessMan, CasualCharacter, Farmer, HoodieCharacter, King, Punk, Swat, Worker) — Quaternius Modular Character Pack style (User-Provided 3D GLB Models; CC0 1.0 Public Domain when sourced from Quaternius / Poly Pizza).
+- Ultimate Modular Women Pack (10 GLB models: Anya/Adventurer, Kavya/Animated Woman, Tara/Animated Woman Alt, Meera/Worker, Zoya/Punk, Ria/Suit, Shakti/Soldier, Rani/Medieval, Nova/Sci Fi Character, Maya/Witch) — Ultimate Modular Women Pack by Quaternius (CC0 1.0 Public Domain).
+
+VEHICLES (3 User-Provided 3D GLB Models):
+- "CAR Model" (Sports Car) by Ignition Labs (Poly Pizza / obj2gltf). Optimized into compressed mesh + 512px texture.
+- "Jeep" by Zsky (Quaternius / Poly Pizza, FBX2glTF). Converted into normalized compressed mesh.
+- "Motorcycle" by Poly by Google (Google Poly, CC BY 3.0 / CC BY 4.0: https://creativecommons.org/licenses/by/3.0/). Optimized into compressed mesh + 512px texture.
+
+FOLIAGE & 3D GRASS:
+- 6 Grass & Wildflower GLB->GMB models (bigflowergrass, biggathergrass, biggrass, flowergrass, grass, grass1) + 4 multi-frond 3D grass cluster textures (plant_1..plant_4) extracted from supplied plant & nature stamp artwork (including Ann Paziuk / 2D Props Design & Realistic Nature Stamps sheets).
+
+RETAINED THIRD-PARTY LICENSED ASSETS (CC BY 4.0):
+- "Parachute Simple" by sxnneh (https://sketchfab.com/Sxnneh) — CC BY 4.0
+- "Human character with jumping animation" by LukeDale65 (https://sketchfab.com/LukeDale65) — CC BY 4.0 (jump motion timings)
+- "M4 - FPS Weapon Animations Pack (v.1)" by BarcodeGames (https://sketchfab.com/barcodegames) — CC BY 4.0 (reload motion timings)
+- "T-shirt" by Sirenko, "T-shirt LP" by Robin Bad, "T-SHIRT 3D Model Free" by Mohammad Rajabloo, "Sweater Pack" by MadeByYeshe, "Character Jump" by SamSilcox — CC BY 4.0
+
+MAP, WEAPONS, UI & OPEN-SOURCE SDKs:
+- 3D India Battleground Map: Built from the supplied India terrain, monument, road, river, bridge, and house records (`kt3_india_map.kt`) with seamless terrain & India lobby artwork.
+- Weapons (13 models), Aircraft, UI Wooden Plaques & Sounds: Original/Developer-generated assets for Sigmex India.
+- AndroidX Core / AppCompat: Apache License 2.0; Google Mobile Ads SDK & User Messaging Platform SDK.

@@ -1,0 +1,76 @@
+3D MODELS & LICENSES REGISTRY — Sigmex India: Battle Royale
+============================================================
+
+1. PLAYABLE MEN OPERATIVES (11 Animated GLB Models)
+   Embedded glTF Metadata Check: `generator: FBX2glTF v0.9.7`, glTF `2.0`.
+   Attribution / License: Quaternius Modular Character Pack / User-supplied 3D GLB assets (CC0 1.0 Public Domain when sourced from Quaternius / Poly Pizza).
+
+   - adventurer.glb       (Adventurer — FREE)      | glTF 2.0
+   - astronaut.glb        (Astronaut)              | glTF 2.0
+   - beach.glb            (Beach Runner)           | glTF 2.0
+   - businessman.glb      (Business Agent)         | glTF 2.0
+   - casual.glb           (Casual)                 | glTF 2.0
+   - farmer.glb           (Farmer)                 | glTF 2.0
+   - hoodie.glb           (Hoodie)                 | glTF 2.0
+   - king.glb             (Royal King)             | glTF 2.0
+   - punk.glb             (Street Punk)            | glTF 2.0
+   - swat.glb             (SWAT Operative)         | glTF 2.0
+   - worker.glb           (Industrial)             | glTF 2.0
+
+
+2. PLAYABLE WOMEN OPERATIVES (10 Animated GLB Models — Ultimate Modular Women Pack)
+   Source Pack: `Ultimate Modular Women Pack-glb (1).zip` (`generator: FBX2glTF v0.9.7`, glTF `2.0`).
+   Attribution / License: Ultimate Modular Women Pack by Quaternius (CC0 1.0 Public Domain: https://creativecommons.org/publicdomain/zero/1.0/). Trimmed to 11 runtime clips for mobile APK size optimization.
+
+   - w_adventurer.glb     (Anya — FREE)            | Adventurer.glb
+   - w_casual.glb         (Kavya)                  | Animated Woman.glb
+   - w_heroine.glb        (Tara)                   | Animated Woman-nIItLV9nxS.glb
+   - w_worker.glb         (Meera)                  | Worker.glb
+   - w_punk.glb           (Zoya)                   | Punk.glb
+   - w_suit.glb           (Ria)                    | Suit.glb
+   - w_soldier.glb        (Shakti)                 | Soldier.glb
+   - w_medieval.glb       (Rani)                   | Medieval.glb
+   - w_scifi.glb          (Nova)                   | Sci Fi Character.glb
+   - w_witch.glb          (Maya)                   | Witch.glb
+
+
+3. DRIVABLE VEHICLES (3 User-Provided 3D GLB Models)
+   Converted & normalized into compact binary meshes (`models/vehicles/*.vmb`) + 512px textures.
+
+   - CAR Model by Ignition Labs (`CAR Model by Ignition Labs - 5zUWP5UsLg-.glb` -> car.vmb + car.jpg)
+     Creator: Ignition Labs (Poly Pizza / Sketchfab) | obj2gltf glTF 2.0
+   - Jeep by Zsky (`Jeep by Zsky - AcSdGGrgYP.glb` -> jeep.vmb)
+     Creator: Zsky (Poly Pizza, CC0 / Royalty-Free) | FBX2glTF v0.9.7 glTF 2.0
+   - Motorcycle by Poly by Google (`Motorcycle by Poly by Google - 5_MTCnqfUTr.glb` -> moto.vmb + moto.jpg)
+     Creator: Poly by Google | License: CC BY 3.0 / CC BY 4.0 (https://creativecommons.org/licenses/by/3.0/)
+
+
+4. FOLIAGE & 3D GRASS MODELS (6 GLB/GMB + 4 Botanical Cutout Clumps)
+   - bigflowergrass.gmb, biggathergrass.gmb, biggrass.gmb, flowergrass.gmb, grass.gmb, grass1.gmb (Khronos Blender / pygltflib)
+   - plant_1.png .. plant_4.png (multi-layered 3D grass cluster textures extracted from user-provided nature sheets: "2D Props Design" by Ann Paziuk & "Realistic nature stamps and plant brushes")
+   - grass_patch.png (procedural alpha-cutout turf patch)
+
+
+5. MAP ENVIRONMENT & LOBBY ARTWORK (India 3D Map — kt3_india_map.kt)
+   - User-provided 3D India map (`india_v3_terrain.bin`, `india_v3_records.txt`), procedurally enhanced with seamless terrain, rock, sand, snow, brick, asphalt, dirt-path shaders, river ribbons, coastal bathymetry, and curved bridges.
+   - `img_india_lobby_bg.jpg`: Generated stylized India Map Battleground lobby vista artwork.
+
+
+6. RETAINED THIRD-PARTY LICENSED ASSETS (CC BY 4.0)
+   Works marked "CC BY 4.0" are licensed under Creative Commons Attribution 4.0 International:
+   https://creativecommons.org/licenses/by/4.0/
+
+   - "Parachute Simple" by sxnneh (https://sketchfab.com/Sxnneh) — CC BY 4.0
+   - "Human character with jumping animation" by LukeDale65 (https://sketchfab.com/LukeDale65) — CC BY 4.0 (motion timings only)
+   - "M4 - FPS Weapon Animations Pack (v.1)" by BarcodeGames (https://sketchfab.com/barcodegames) — CC BY 4.0 (reload motion)
+   - "T-shirt" by Sirenko (https://sketchfab.com/sirenko) — CC BY 4.0
+   - "T-shirt LP" by Robin Bad (https://sketchfab.com/u-76) — CC BY 4.0
+   - "T-SHIRT 3D Model Free" by Mohammad Rajabloo (https://sketchfab.com/MohammadRajabloo) — CC BY 4.0
+   - "Sweater Pack" by MadeByYeshe (https://sketchfab.com/MadeByYeshe) — CC BY 4.0
+   - "Character Jump" by SamSilcox (https://sketchfab.com/SamSilcox) — CC BY 4.0
+
+
+7. ORIGINAL & PROCEDURAL ASSETS & OPEN-SOURCE SDKs
+   - Weapons (13 models), Passenger Jet Aircraft, UI Wooden Plaques & HUD Icons, Procedural Sounds, Music Loops, and India Terrain Textures: Original/Developer-generated assets.
+   - AndroidX Core / AppCompat: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+   - Google Mobile Ads SDK & User Messaging Platform SDK: Google Terms of Service.

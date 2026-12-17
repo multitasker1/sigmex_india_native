@@ -1,0 +1,6 @@
+{
+  "name": "Sigmex India: Battle Royale",
+  "description": "3D open-world India Battle Royale game with realistic terrain, vehicles, weapons, and tactical combat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
