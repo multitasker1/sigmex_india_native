@@ -25,8 +25,9 @@ class AssetPreloader(private val ctx: Context) {
                     .map { it.substringBefore('|').trim() to it.substringAfter('|').trim().toLong() }
                 val total = entries.sumOf { it.second }.coerceAtLeast(1)
                 var done = 0L
-                val buf = ByteArray(256 * 1024)
+                val buf = ByteArray(512 * 1024)
                 var lastPost = 0L
+                main.post { if (!cancelled) l.onProgress(0.02f) }
                 for ((path, size) in entries) {
                     if (cancelled) return@Thread
                     var read = 0L
@@ -35,14 +36,18 @@ class AssetPreloader(private val ctx: Context) {
                             val n = s.read(buf); if (n < 0) break
                             read += n; done += n
                             val now = System.nanoTime()
-                            if (now - lastPost > 40_000_000L) { lastPost = now; val p = done.toFloat() / total; if (!cancelled) main.post { if (!cancelled) l.onProgress(p) } }
+                            if (now - lastPost > 35_000_000L) {
+                                lastPost = now
+                                val p = (done.toFloat() / total).coerceIn(0.02f, 0.99f)
+                                if (!cancelled) main.post { if (!cancelled) l.onProgress(p) }
+                            }
                         }
                     }
                     if (read != size) { main.post { if (!cancelled) l.onError("Damaged file: $path") }; return@Thread }
                 }
                 main.post { if (!cancelled) { l.onProgress(1f); l.onDone() } }
-            } catch (e: Exception) {
-                main.post { if (!cancelled) l.onError("Startup error: ${e.message ?: "unknown"}") }
+            } catch (e: Throwable) {
+                main.post { if (!cancelled) l.onError("Startup error: ${e.message ?: e.javaClass.simpleName}") }
             }
         }.start()
     }

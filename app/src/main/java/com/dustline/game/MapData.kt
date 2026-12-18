@@ -87,8 +87,8 @@ class MapData(ctx: Context, onProgress: ((Float) -> Unit)? = null) {
         val minY: Float, val maxY: Float
     )
 
-    val v3Parts: V3SceneParts = Ktv3SceneBuilder.build(ctx, upgradedRealistic = true)
-    val td: TerrainData = v3Parts.terrainData
+    val v3Parts: V3SceneParts
+    val td: TerrainData
     val n: Int = TerrainData.GRID
     val cell: Float = TerrainData.CELL
     val x0: Float = TerrainData.X0
@@ -118,15 +118,20 @@ class MapData(ctx: Context, onProgress: ((Float) -> Unit)? = null) {
     val grassSystem: GrassSystem
 
     init {
-        onProgress?.invoke(0.20f)
+        onProgress?.invoke(0.02f)
+        v3Parts = Ktv3SceneBuilder.build(ctx, upgradedRealistic = true) { p ->
+            onProgress?.invoke(0.02f + p * 0.56f)
+        }
+        td = v3Parts.terrainData
+        onProgress?.invoke(0.60f)
         buildWalkableAndMainland()
-        onProgress?.invoke(0.45f)
+        onProgress?.invoke(0.70f)
         buildRoadAndRiverGrids()
         buildWorldColliders()
-        onProgress?.invoke(0.70f)
+        onProgress?.invoke(0.82f)
         buildHouseSpots()
         spawn = pickCentralSpawn()
-        onProgress?.invoke(0.85f)
+        onProgress?.invoke(0.90f)
         grassSystem = GrassSystem(ctx).also { it.scatter(this) }
         onProgress?.invoke(1.0f)
     }

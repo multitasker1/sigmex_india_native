@@ -129,6 +129,7 @@ class MatchAdManager(private val act: Activity) {
 
     fun showActionAd(preferRewardedInterstitial: Boolean = true, after: () -> Unit = {}): Boolean {
         if (!sdkReady || showing || AdSdk.isFullscreenAdShowing || act.isDestroyed || act.isFinishing || !ConsentManager.canRequestAds(act)) {
+            if (!ConsentManager.canRequestAds(act)) ConsentManager.retryIfNeeded(act)
             if (sdkReady) load()
             after()
             return false

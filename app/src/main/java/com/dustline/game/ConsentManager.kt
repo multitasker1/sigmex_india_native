@@ -34,6 +34,7 @@ object ConsentManager {
 
     fun gather(act: Activity, onCanRequestAds: () -> Unit) {
         onReady = onCanRequestAds
+        if (act.isDestroyed || act.isFinishing) return
         try {
             val info = UserMessagingPlatform.getConsentInformation(act)
             // players of this game are 13+ (Play Console target audience), so the "under age of consent" flag is false
@@ -53,6 +54,12 @@ object ConsentManager {
             // returning user who already consented: ads can start at once, without waiting for the network
             if (info.canRequestAds()) fire(onCanRequestAds)
         } catch (_: Throwable) { }
+    }
+
+    fun retryIfNeeded(act: Activity) {
+        if (started) return
+        val cb = onReady ?: return
+        gather(act, cb)
     }
 
     private fun fire(cb: () -> Unit) {

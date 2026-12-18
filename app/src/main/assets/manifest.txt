@@ -125,7 +125,7 @@ ui/hud/tpp.png|29865
 ui/hud/vest.png|83434
 ui/hud/zone.png|7110
 ui/india_mask.png|73810
-ui/loading_screen.jpg|255495
+ui/loading_screen.jpg|257910
 ui/lobby_bg.jpg|412004
 ui/more_games/anime_sigmax_battle.png|19314
 ui/more_games/app_boxscore_blast.png|16903

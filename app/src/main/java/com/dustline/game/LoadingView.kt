@@ -35,11 +35,10 @@ class LoadingView(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
         val d = resources.displayMetrics.density
         c.drawColor(0xFF06223F.toInt())
         if (art != null) {
-            val src = Rect(0, 0, art.width, art.height)
-            // blurred fill for any leftover screen area, then the WHOLE picture, un-cropped and un-stretched
             // FULL SCREEN: the picture covers the whole screen edge to edge (centre-crop, no bars, no stretching)
             val s = max(w / art.width, h / art.height)
             val vw = w / s; val vh = h / s                      // part of the picture that fits the screen
@@ -48,9 +47,9 @@ class LoadingView(ctx: Context) : View(ctx) {
             val crop = Rect(sl, st, (sl + vw).toInt().coerceAtMost(art.width), (st + vh).toInt().coerceAtMost(art.height))
             c.drawBitmap(art, crop, RectF(0f, 0f, w, h), paint)
         }
-        // linear-gradient(transparent 78%, rgba(0,0,0,.55))
-        paint.shader = LinearGradient(0f, h * 0.78f, 0f, h, 0x00000000, 0x8C000000.toInt(), Shader.TileMode.CLAMP)
-        c.drawRect(0f, h * 0.78f, w, h, paint); paint.shader = null
+        // Subtle lower-edge contrast only behind progress bar & badge so the sky & battlefield stay crystal clear
+        paint.shader = LinearGradient(0f, h * 0.84f, 0f, h, 0x00000000, 0x5E000000, Shader.TileMode.CLAMP)
+        c.drawRect(0f, h * 0.84f, w, h, paint); paint.shader = null
 
         val barL = w * 0.16f; val barR = w * 0.84f
         val barH = (h * 0.028f).coerceIn(14f * d, 24f * d)

@@ -115,6 +115,7 @@ class AdManager(private val act: Activity, unitIds: List<String>, private val sl
         val wait = cooldownUntil - System.currentTimeMillis()
         if (wait > 0L) { l.onMessage("NEXT VIDEO IN ${(wait + 999L) / 1000L}s"); return }
         if (!sdkReady) {
+            ConsentManager.retryIfNeeded(act)
             if (!ConsentManager.canRequestAds(act)) l.onMessage("ADS OFF - ALLOW IN SETTINGS > SYSTEM > AD & DATA PRIVACY")
             else if (!online()) l.onMessage("NO INTERNET - CONNECT TO WATCH ADS")
             else l.onMessage("ADS STARTING... TRY AGAIN IN A FEW SECONDS")

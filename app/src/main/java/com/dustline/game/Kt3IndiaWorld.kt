@@ -2450,7 +2450,12 @@ internal object Ktv3Upgrades {
         return m
     }
 
-    fun prepare(rawTerrainBytes: ByteArray, rawLines: List<String>, rawHeightAt: (Float, Float) -> Float): V3SanitizedScene {
+    fun prepare(
+        rawTerrainBytes: ByteArray,
+        rawLines: List<String>,
+        onProgress: ((Float) -> Unit)? = null,
+        rawHeightAt: (Float, Float) -> Float
+    ): V3SanitizedScene {
         val rivers = ArrayList<V3River>()
         val roads = ArrayList<V3Road>()
         val embanks = ArrayList<V3EmbankRecord>()
@@ -2524,8 +2529,11 @@ internal object Ktv3Upgrades {
             }
         }
 
+        onProgress?.invoke(0.08f)
+
         // Sanitize river elevations before lifting bridges & carving channels so water never floats above banks or ends
         sanitizeRivers(rivers, rawHeightAt)
+        onProgress?.invoke(0.14f)
 
         // Lift roads cleanly above river & waterfall water levels (fixes L[6] over W[1] & W[0] and S[7]/S[9])
         for (r in roads) {
@@ -2624,6 +2632,8 @@ internal object Ktv3Upgrades {
             }
         }
 
+        onProgress?.invoke(0.28f)
+
         // Cluster temples/palaces/monuments from WP, shift any overlapping a road/river onto clear dry ground, and flatten beneath every monument
         val transformedWps = ArrayList<List<String>>(rawWps.size)
         for (w in rawWps) transformedWps.add(w)
@@ -2654,6 +2664,17 @@ internal object Ktv3Upgrades {
         val landmarkShifts = HashMap<String, FloatArray>()
         val monumentBoxes = ArrayList<FloatArray>()
         val clusterR2 = 14f * 14f
+        val cellW = 16f
+        val spatialCells = HashMap<Long, ArrayList<Int>>(archIndices.size / 4 + 16)
+        val tajList = ArrayList<Int>(512)
+        fun cellKey(gx: Int, gz: Int): Long = (gx.toLong() shl 32) xor (gz.toLong() and 0xFFFFFFFFL)
+        for (i in archIndices.indices) {
+            val b = archBounds[i]
+            val gx = floor(b[6] / cellW).toInt()
+            val gz = floor(b[7] / cellW).toInt()
+            spatialCells.getOrPut(cellKey(gx, gz)) { ArrayList(4) }.add(i)
+            if (archIsTaj[i]) tajList.add(i)
+        }
 
         for (si in archIndices.indices) {
             if (visited[si]) continue
@@ -2662,25 +2683,37 @@ internal object Ktv3Upgrades {
             q.add(si)
             val members = ArrayList<Int>()
             var clusterHasTaj = archIsTaj[si]
+            var tajMerged = false
             while (q.isNotEmpty()) {
                 val c = q.removeFirst()
                 members.add(c)
                 val cb = archBounds[c]
                 val cTaj = archIsTaj[c]
-                if (cTaj) clusterHasTaj = true
-                for (ni in archIndices.indices) {
-                    if (visited[ni]) continue
-                    if (cTaj && archIsTaj[ni]) {
-                        // Keep entire Taj Mahal + Charbagh + Main Gate unified as one monument complex
-                        visited[ni] = true
-                        q.addLast(ni)
-                        continue
+                if (cTaj) {
+                    clusterHasTaj = true
+                    if (!tajMerged) {
+                        tajMerged = true
+                        for (ti in tajList) {
+                            if (!visited[ti]) {
+                                visited[ti] = true
+                                q.addLast(ti)
+                            }
+                        }
                     }
-                    val nb = archBounds[ni]
-                    val dx = nb[6] - cb[6]; val dz = nb[7] - cb[7]
-                    if (dx * dx + dz * dz <= clusterR2) {
-                        visited[ni] = true
-                        q.addLast(ni)
+                }
+                val gx0 = floor(cb[6] / cellW).toInt()
+                val gz0 = floor(cb[7] / cellW).toInt()
+                for (dxCell in -1..1) for (dzCell in -1..1) {
+                    val bucket = spatialCells[cellKey(gx0 + dxCell, gz0 + dzCell)] ?: continue
+                    for (bi in bucket.indices) {
+                        val ni = bucket[bi]
+                        if (visited[ni]) continue
+                        val nb = archBounds[ni]
+                        val dx = nb[6] - cb[6]; val dz = nb[7] - cb[7]
+                        if (dx * dx + dz * dz <= clusterR2) {
+                            visited[ni] = true
+                            q.addLast(ni)
+                        }
                     }
                 }
             }
@@ -3611,11 +3644,12 @@ object Ktv3SceneBuilder {
     private const val DOOR_OPEN = -1.12f
     private const val HOUSE_KINDS = 8
 
-    fun build(context: Context, upgradedRealistic: Boolean): V3SceneParts {
+    fun build(context: Context, upgradedRealistic: Boolean, onProgress: ((Float) -> Unit)? = null): V3SceneParts {
+        onProgress?.invoke(0.02f)
         val terrainBytes = context.assets.open("maps/india_v3_terrain.bin").use { it.readBytes() }
         return context.assets.open("maps/india_v3_records.txt").use { stream ->
             BufferedReader(InputStreamReader(stream)).useLines { lines ->
-                buildFromRaw(terrainBytes, lines, upgradedRealistic)
+                buildFromRaw(terrainBytes, lines, upgradedRealistic, onProgress)
             }
         }
     }
@@ -3623,7 +3657,8 @@ object Ktv3SceneBuilder {
     fun buildFromRaw(
         terrainBytes: ByteArray,
         recordsLines: Sequence<String>,
-        upgradedRealistic: Boolean
+        upgradedRealistic: Boolean,
+        onProgress: ((Float) -> Unit)? = null
     ): V3SceneParts {
         val rawTerrain: V3Batch?
         val upTerrainVerts: FloatArray?
@@ -3656,8 +3691,10 @@ object Ktv3SceneBuilder {
         if (upgradedRealistic) {
             rawTerrain = null
             val rawLines = recordsLines.toList()
+            onProgress?.invoke(0.06f)
             val rawSampler = V3HeightSampler(terrainBytes)
-            val sanitized = Ktv3Upgrades.prepare(terrainBytes, rawLines) { x, z -> rawSampler.heightAt(x, z) }
+            val sanitized = Ktv3Upgrades.prepare(terrainBytes, rawLines, { p -> onProgress?.invoke(0.06f + p * 0.48f) }) { x, z -> rawSampler.heightAt(x, z) }
+            onProgress?.invoke(0.56f)
             val td = sanitized.carvedTerrainData
             resultTd = td
             resultRoads = sanitized.roads
@@ -3669,12 +3706,14 @@ object Ktv3SceneBuilder {
             upTerrainVerts = mesh.first
             upTerrainIdx = mesh.second
             seaBatch = Ktv3Upgrades.buildSeaMesh(td, sanitized.rivers)
+            onProgress?.invoke(0.70f)
 
             val postSampler = V3HeightSampler(sanitized.carvedTerrainBytes)
             for (r in sanitized.rivers) Ktv3Upgrades.emitFlowingRiverRibbon(water, r)
             for (rd in sanitized.roads) Ktv3Upgrades.emitBridgeRoadSpans(roads, rd) { x, z -> postSampler.heightAt(x, z) }
             Ktv3Upgrades.emitFilteredEmbanks(embank, sanitized.embanks, sanitized.rivers, sanitized.roads)
             Ktv3BridgeUpgrades.buildCurvedBridges(bridges, sanitized.roads, sanitized.rivers) { x, z -> postSampler.heightAt(x, z) }
+            onProgress?.invoke(0.82f)
 
             var houseIdx = 0
             for (line in rawLines) {

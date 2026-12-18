@@ -248,12 +248,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun beginBoot() {
         music.play(MusicManager.Track.LOADING)
-        loading.clearError(); loading.setIndeterminate(); loading.visibility = View.VISIBLE
+        loading.clearError(); loading.setIndeterminate(); loading.visibility = View.VISIBLE; loading.bringToFront()
         preloader?.cancel()
         preloader = AssetPreloader(this).also {
             it.start(object : AssetPreloader.Listener {
                 override fun onProgress(p: Float) = loading.setProgress(p)
-                override fun onDone() { booted = true; loading.postDelayed({ afterBoot() }, 500) }
+                override fun onDone() {
+                    booted = true
+                    bannerHandler.postDelayed({ if (!isFinishing && !isDestroyed) afterBoot() }, 320L)
+                }
                 override fun onError(msg: String) = loading.showError(msg)
             })
         }
@@ -511,22 +514,24 @@ class MainActivity : AppCompatActivity() {
         val cached = mapData
         if (cached != null) {
             loading.setProgress(1f)
-            loading.postDelayed({
-                if (beginMatch(cached)) loading.visibility = View.GONE
-            }, 350)
+            bannerHandler.postDelayed({
+                if (!isFinishing && !isDestroyed && beginMatch(cached)) loading.visibility = View.GONE
+            }, 300L)
             return
         }
         Thread {
             try {
-                val map = MapData(this) { p -> runOnUiThread { loading.setProgress(p * 0.82f) } }
+                val map = MapData(this) { p -> runOnUiThread { loading.setProgress(p * 0.85f) } }
                 HudIcons.preload(this)
+                runOnUiThread { loading.setProgress(0.92f) }
                 val img = MapImage(this, map)
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     mapData = map
                     cachedMapImg = img
                     if (beginMatch(map, true, img)) {
                         loading.setProgress(1f)
-                        loading.postDelayed({ loading.visibility = View.GONE }, 450)
+                        bannerHandler.postDelayed({ loading.visibility = View.GONE }, 350L)
                     }
                 }
             } catch (e: Throwable) {
@@ -671,8 +676,8 @@ class MainActivity : AppCompatActivity() {
             override fun run() {
                 val f = ((System.currentTimeMillis() - t0).toFloat() / dur).coerceIn(0f, 1f)
                 loading.setProgress(f)
-                if (f < 1f) loading.postDelayed(this, 30L)
-                else loading.postDelayed({
+                if (f < 1f) bannerHandler.postDelayed(this, 30L)
+                else bannerHandler.postDelayed({
                     resultView.visibility = View.GONE
                     showLobby()
                     loading.visibility = View.GONE
@@ -682,7 +687,7 @@ class MainActivity : AppCompatActivity() {
                 }, 250L)
             }
         }
-        loading.post(tick)
+        bannerHandler.post(tick)
     }
 
     private var lastBackMs = 0L
