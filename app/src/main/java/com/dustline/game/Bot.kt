@@ -171,7 +171,7 @@ class BotSystem(private val map: MapData, private val rnd: Random, count: Int) {
                         if (score > best) { best = score; bx = x; bz = z }
                     }
                 }
-                val sp = if (urgent || b.coverT > 0f) 4.7f else if (engaged && edist < 20f) 2.1f else 3.65f
+                val sp = (if (urgent || b.coverT > 0f) 4.7f else if (engaged && edist < 20f) 2.1f else 3.65f) * 0.75f
                 val nx = b.x + bx * sp * dt; val nz = b.z + bz * sp * dt
                 if (free(b, nx, b.z)) b.x = nx
                 if (free(b, b.x, nz)) b.z = nz

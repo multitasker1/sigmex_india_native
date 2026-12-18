@@ -153,6 +153,73 @@ object WoodUi {
         )
     }
 
+    private fun pickTypeface(text: String, tech: Boolean): Typeface {
+        for (i in text.indices) {
+            if (text[i] in '\u0900'..'\u097F') return Typeface.DEFAULT_BOLD
+        }
+        return if (tech) Ui.FONT_TECH else Ui.FONT_BOLD
+    }
+
+    /** Draws a ceremonial saffron flag (Bhagwa Dhwaja) anchored at pole bottom-center (cx, bottomY). */
+    fun drawSaffronFlag(
+        c: Canvas,
+        cx: Float,
+        bottomY: Float,
+        height: Float,
+        alpha: Int = 255,
+        wave: Float = 0f
+    ) {
+        val al = alpha.coerceIn(0, 255)
+        if (al <= 0 || height <= 2f) return
+        val topY = bottomY - height
+        val poleW = maxOf(2f, height * 0.065f)
+        val flagW = height * 0.78f
+        val flagH = height * 0.56f
+        val w1 = kotlin.math.sin(wave * 5.2f) * height * 0.032f
+        val w2 = kotlin.math.cos(wave * 4.4f) * height * 0.038f
+
+        val fp = Paint(Paint.ANTI_ALIAS_FLAG)
+        // Shadow behind pole & flag
+        fp.color = ((al * 0.45f).toInt() shl 24) or 0x1A0800
+        fp.style = Paint.Style.FILL
+        c.drawRoundRect(cx - poleW * 0.5f + poleW * 0.4f, topY + poleW * 0.4f, cx + poleW * 0.5f + poleW * 0.4f, bottomY + poleW * 0.4f, poleW * 0.5f, poleW * 0.5f, fp)
+
+        // Flag cloth (double-pennant triangular Bhagwa Dhwaja)
+        val path = Path().apply {
+            moveTo(cx + poleW * 0.25f, topY + height * 0.11f)
+            quadTo(cx + flagW * 0.52f, topY + height * 0.15f + w1, cx + flagW, topY + height * 0.23f + w2)
+            lineTo(cx + flagW * 0.64f, topY + height * 0.37f - w1 * 0.6f)
+            lineTo(cx + flagW * 0.94f, topY + height * 0.48f - w2)
+            quadTo(cx + flagW * 0.48f, topY + flagH + height * 0.08f + w1, cx + poleW * 0.25f, topY + flagH + height * 0.11f)
+            close()
+        }
+        fp.shader = LinearGradient(
+            cx, topY + height * 0.11f, cx + flagW, topY + flagH,
+            ((al shl 24) or 0xFF5E00), ((al shl 24) or 0xFF9E1B),
+            Shader.TileMode.CLAMP
+        )
+        c.drawPath(path, fp)
+        fp.shader = null
+
+        // Crisp golden border on flag
+        fp.style = Paint.Style.STROKE
+        fp.strokeWidth = maxOf(1.2f, height * 0.032f)
+        fp.color = ((al shl 24) or 0xFFE066)
+        c.drawPath(path, fp)
+
+        // Wooden/golden flagpole + top kalash orb
+        fp.style = Paint.Style.FILL
+        fp.shader = LinearGradient(
+            cx - poleW * 0.5f, topY, cx + poleW * 0.5f, bottomY,
+            ((al shl 24) or 0xFFD966), ((al shl 24) or 0x8B4513),
+            Shader.TileMode.CLAMP
+        )
+        c.drawRoundRect(cx - poleW * 0.5f, topY + height * 0.07f, cx + poleW * 0.5f, bottomY, poleW * 0.5f, poleW * 0.5f, fp)
+        fp.shader = null
+        fp.color = ((al shl 24) or 0xFFD700)
+        c.drawCircle(cx, topY + height * 0.06f, poleW * 0.85f, fp)
+    }
+
     /**
      * Draws crisp 3D extruded bold text (thick bottom-right 3D depth + crisp dark outline + bright face).
      * Automatically skips heavy blur calls so UI renders smoothly at 60 FPS on any device.
@@ -176,10 +243,10 @@ object WoodUi {
         if (alpha <= 0) return
 
         txtP.shader = null
-        txtP.typeface = if (tech) Ui.FONT_TECH else Ui.FONT_BOLD
+        txtP.typeface = pickTypeface(text, tech)
         txtP.textSize = size
         txtP.textAlign = align
-        txtP.letterSpacing = spacing
+        txtP.letterSpacing = if (txtP.typeface === Typeface.DEFAULT_BOLD) 0f else spacing
 
         val depth = if (depthPx > 0f) depthPx else (size * 0.11f).coerceIn(1.5f, 6f)
         val steps = maxOf(2, depth.toInt().coerceAtMost(5))
@@ -226,9 +293,10 @@ object WoodUi {
         spacing: Float = 0.04f,
         tech: Boolean = true
     ) {
-        txtP.typeface = if (tech) Ui.FONT_TECH else Ui.FONT_BOLD
+        val tf = pickTypeface(text, tech)
+        txtP.typeface = tf
         txtP.textSize = size
-        txtP.letterSpacing = spacing
+        txtP.letterSpacing = if (tf === Typeface.DEFAULT_BOLD) 0f else spacing
         val tw = txtP.measureText(text)
         val fitSize = if (tw > maxW && tw > 0f) maxOf(7f, size * (maxW / tw)) else size
         txtP.letterSpacing = 0f
@@ -236,9 +304,10 @@ object WoodUi {
     }
 
     fun measure(text: String, size: Float, spacing: Float = 0.04f, tech: Boolean = true): Float {
-        txtP.typeface = if (tech) Ui.FONT_TECH else Ui.FONT_BOLD
+        val tf = pickTypeface(text, tech)
+        txtP.typeface = tf
         txtP.textSize = size
-        txtP.letterSpacing = spacing
+        txtP.letterSpacing = if (tf === Typeface.DEFAULT_BOLD) 0f else spacing
         val w = txtP.measureText(text)
         txtP.letterSpacing = 0f
         return w

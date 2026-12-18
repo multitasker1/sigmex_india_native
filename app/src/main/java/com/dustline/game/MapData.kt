@@ -112,6 +112,8 @@ class MapData(ctx: Context, onProgress: ((Float) -> Unit)? = null) {
     private val rivGrid: Array<ArrayList<RoadSeg>?> = arrayOfNulls(GRID_N * GRID_N)
     @Suppress("UNCHECKED_CAST")
     private val egrid: Array<ArrayList<EmbankQuad>?> = arrayOfNulls(GRID_N * GRID_N)
+    @Suppress("UNCHECKED_CAST")
+    private val pathGrid: Array<ArrayList<RoadSeg>?> = arrayOfNulls(GRID_N * GRID_N)
 
     val grassSystem: GrassSystem
 
@@ -224,7 +226,7 @@ class MapData(ctx: Context, onProgress: ((Float) -> Unit)? = null) {
                     r.xs[k], r.zs[k], r.xs[k + 1], r.zs[k + 1],
                     r.ys[k], r.ys[k + 1], r.hw, r.isLifted
                 )
-                insertSeg(rgrid, seg, 1.5f)
+                insertSeg(rgrid, seg, 3.2f)
             }
         }
         for (rv in v3Parts.riverList) {
@@ -233,7 +235,17 @@ class MapData(ctx: Context, onProgress: ((Float) -> Unit)? = null) {
                     rv.xs[k], rv.zs[k], rv.xs[k + 1], rv.zs[k + 1],
                     rv.ys[k], rv.ys[k + 1], rv.hw, false
                 )
-                insertSeg(rivGrid, seg, 2.5f)
+                insertSeg(rivGrid, seg, 3.5f)
+            }
+        }
+        for (pt in v3Parts.pathList) {
+            val hw = max(0.85f, pt.width * 0.5f)
+            for (k in 0 until pt.xs.size - 1) {
+                val seg = RoadSeg(
+                    pt.xs[k], pt.zs[k], pt.xs[k + 1], pt.zs[k + 1],
+                    0f, 0f, hw, false
+                )
+                insertSeg(pathGrid, seg, 2.8f)
             }
         }
     }
@@ -434,6 +446,17 @@ class MapData(ctx: Context, onProgress: ((Float) -> Unit)? = null) {
         return false
     }
 
+    fun nearPath(x: Float, z: Float, pad: Float): Boolean {
+        val ci = gridCell(x); val ck = gridCell(z)
+        val list = pathGrid[ck * GRID_N + ci] ?: return false
+        for (i in 0 until list.size) {
+            val s = list[i]
+            val (d, _) = segDistInfo(x, z, s)
+            if (d <= s.hw + pad) return true
+        }
+        return false
+    }
+
     private fun isOnBridgeDeck(x: Float, z: Float, curY: Float, gh: Float): Boolean {
         val ci = gridCell(x); val ck = gridCell(z)
         val rlist = rgrid[ck * GRID_N + ci] ?: return false
@@ -500,7 +523,7 @@ class MapData(ctx: Context, onProgress: ((Float) -> Unit)? = null) {
             for (i in 0 until rlist.size) {
                 val s = rlist[i]
                 val (d, ry) = segDistInfo(x, z, s)
-                if (d <= s.hw + 0.42f && ry <= curY + 0.48f && ry > best) {
+                if (d <= s.hw + 0.44f && ry <= curY + 0.58f && ry > best) {
                     best = ry
                 }
             }

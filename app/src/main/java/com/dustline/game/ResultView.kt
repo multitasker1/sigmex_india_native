@@ -77,14 +77,25 @@ class ResultView(ctx: Context) : View(ctx) {
         WoodUi.drawText3d(c, rankTxt, x0, by, rs, mainCol = a(if (s.won) Ui.GOLD else 0xFFFFC94D.toInt()), align = Paint.Align.LEFT)
         WoodUi.drawText3d(c, totTxt, x0 + rw + 6f * u, by, ts, mainCol = a(0xFFC9D2DC.toInt(), 0.90f), align = Paint.Align.LEFT)
         c.restore()
-        val banW = 390f * u; val banH = 64f * u
+        val banW = 430f * u; val banH = 68f * u
         val titlePlaque = RectF(40f * u, by + 16f * u, 40f * u + banW, by + 16f * u + banH)
         WoodUi.drawPlaque(c, context, WoodUi.Style.HEADER, titlePlaque, alpha = (fade * 245).toInt())
-        WoodUi.drawText3dFit(
-            c, if (s.won) "WINNER !" else "MATCH OVER",
-            titlePlaque.centerX(), titlePlaque.centerY() + 14f * u, 40f * u, banW * 0.82f,
-            mainCol = a(0xFFFFF3C4.toInt()), spacing = 0.10f
-        )
+        if (s.won) {
+            val flagH = banH * 0.72f
+            val flagCx = titlePlaque.left + 40f * u
+            WoodUi.drawSaffronFlag(c, flagCx, titlePlaque.centerY() + flagH * 0.48f, flagH, alpha = (fade * 255).toInt(), wave = age)
+            WoodUi.drawText3dFit(
+                c, "जय जय श्री राम",
+                titlePlaque.centerX() + 26f * u, titlePlaque.centerY() + 13f * u, 36f * u, banW * 0.68f,
+                mainCol = a(0xFFFFF3C4.toInt()), spacing = 0f, tech = false
+            )
+        } else {
+            WoodUi.drawText3dFit(
+                c, "राम राम",
+                titlePlaque.centerX(), titlePlaque.centerY() + 14f * u, 40f * u, banW * 0.80f,
+                mainCol = a(0xFFFFF3C4.toInt()), spacing = 0f, tech = false
+            )
+        }
 
         // ---- name card in front of the character
         val cw = 500f * u; val chh = 204f * u

@@ -1008,8 +1008,8 @@ void main(){
     private fun specFinish(alive: List<Bot>) {
         if (specOver) return
         specOver = true
-        specBanner("MATCH OVER", if (alive.size == 1) "WINNER / " + alive[0].name.uppercase() else "NO SURVIVORS")
-        specLabel = if (alive.isNotEmpty()) "WINNER" else "MATCH OVER"
+        specBanner("राम राम", if (alive.size == 1) "WINNER / " + alive[0].name.uppercase() else "NO SURVIVORS")
+        specLabel = if (alive.isNotEmpty()) "WINNER" else "राम राम"
         if (alive.isNotEmpty()) specSetTarget(alive[0])
     }
     /** specBegin(): the body falls, the camera lifts up and back, then glides to the player who eliminated you. */
@@ -1025,8 +1025,9 @@ void main(){
         activeVeh?.occupied = false; activeVeh = null; inVehicle = false; nearVehicleLabel = ""
         vehSteerL = false; vehSteerR = false; vehGas = false; vehBrake = false; vehBoost = false
         sfx?.setVehicleEngine(-1, false, 0f, false)
-        specBanner(if (k != null) "ELIMINATED BY " + k.name.uppercase() else "YOU WERE ELIMINATED",
-            "#" + alivePlace + "  /  " + kills + " ELIM  /  " + String.format(java.util.Locale.US, "%d:%02d", matchTime.toInt() / 60, matchTime.toInt() % 60))
+        val killerNote = if (k != null) "ELIMINATED BY " + k.name.uppercase() + "  •  " else ""
+        specBanner("राम राम",
+            killerNote + "#" + alivePlace + "  /  " + kills + " ELIM  /  " + String.format(java.util.Locale.US, "%d:%02d", matchTime.toInt() / 60, matchTime.toInt() % 60))
         specPick()
     }
     private fun specStep(dt: Float) {
@@ -1293,7 +1294,7 @@ void main(){
         val swimDepth = map.waterDepth(pos[0], pos[2], pos[1])
         swimming = swimDepth > 1.25f
         val sprinting = run && !swimming && !crouching && !aiming && healLeft <= 0f
-        val sp = (if (healLeft > 0f) 2.8f else if (sprinting) 10f else if (prone) 1.7f else if (crouching) 3.4f else if (aiming) 4.2f else 6.2f) * map.swimSpeed(pos[0], pos[2], pos[1])   // DLM of the HTML: walk 6.2 / sprint 10 / crouch 3.4 / prone 1.7 / aim 4.2 / heal 2.8   // wading 0.8, swimming 0.55 and no sprint (BERM.swimSpeed)
+        val sp = (if (healLeft > 0f) 2.8f else if (sprinting) 10f else if (prone) 1.7f else if (crouching) 3.4f else if (aiming) 4.2f else 6.2f) * 0.75f * map.swimSpeed(pos[0], pos[2], pos[1])   // 25% reduced player ground speed
         val fx = sin(yaw); val fz = -cos(yaw); val rx = cos(yaw); val rz = sin(yaw)
         var mx = (fx * -moveY + rx * moveX); var mz = (fz * -moveY + rz * moveX)
         val len = hypot(mx, mz); if (len > 1f) { mx /= len; mz /= len }
@@ -2441,7 +2442,7 @@ void main(){
         GL.glClear(GL.GL_COLOR_BUFFER_BIT or GL.GL_DEPTH_BUFFER_BIT)
         // Draw KT3 3D India world (terrain, monuments, houses, roads, bridges, trees) + wind-animated GLB grass/flowers
         k3World?.drawOpaque(vp, ex, ey, ez, clock, fogK)
-        map.grassSystem.draw(vp, ex, ey, ez, clock, fogK)
+        map.grassSystem.draw(vp, ex, ey, ez, clock, fogK, k3World?.shadowTexId ?: 0)
 
         // Restore main shader state before entity / loot / character / FX passes
         GL.glUseProgram(prog)
@@ -2865,7 +2866,7 @@ void main(){
                 chars.draw(cid, vp, base, camX, camY, camZ, fogK, b.av.cp, pants = null)
             } else {
                 cpose.mode = if (dead) CharPose.RIFLE else if (b.air == 1) CharPose.DIVE else if (b.air == 2) CharPose.CHUTE else CharPose.RIFLE
-                cpose.walk = b.walk; cpose.speed = if (dead) 0f else b.speed; cpose.sprint = b.speed > 3.2f
+                cpose.walk = b.walk; cpose.speed = if (dead) 0f else b.speed; cpose.sprint = b.speed > 2.4f
                 // breathing sway of the reference pack: the rifle arms drift a hair, only for fighters that already fired (HTML: e._pr exists from the first shot)
                 var swayA = 0f
                 if (b.fired && !dead && b.air == 3) { Sway.calc(clock, b.avoid, 1f, swayTmp); swayA = swayTmp[0] * 0.7f }

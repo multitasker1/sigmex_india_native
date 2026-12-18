@@ -83,45 +83,47 @@ object HudLayout {
     private fun px(w: Float, h: Float, x: Float, y: Float) = floatArrayOf(w * x / 2576f, h * y / 1178f)
 
     /**
-     * Phase 62: DEFAULT position of every control aligned to the HUD reference screenshot:
-     *  - Top-left: EXIT, BAG, SETTINGS above minimap; FPS/PING & SOUND next to it
-     *  - Left: RUN above stick, MEDKIT left of stick, GRENADE right of stick, MUSHROOM above medkit
-     *  - Bottom-centre: 4 weapon slots above HP/EP/SP (/300) bars
-     *  - Right: AIM, SCOPE, JUMP, CROUCH, FIRE, PRONE, RELOAD
+     * Phase 63: DEFAULT position and size of every control aligned to the user's HUD layout reference:
+     *  - Top-left: Minimap at corner; EXIT, FPS/PING, and SOUND neatly beside/under it
+     *  - Top-centre: COORDS above ZONE TIMER
+     *  - Top-right: ALIVE/KILLS, SETTINGS gear beside it, AMMO directly underneath ALIVE/KILLS
+     *  - Left column: CANCEL, left FIRE, MUSHROOM, MEDKIT, BAG; RUN above joystick, NADE right of joystick
+     *  - Bottom-centre: WEAPON 4-slot bar cleanly aligned above HP / SHIELD / EP bars
+     *  - Right side: SCOPE, AIM, SCOPE OFF + LOOT LIST, JUMP, FIRE, RELOAD, PRONE, SIT
      */
     fun home(id: Int, w: Float, h: Float, d: Float): FloatArray {
         val b = base(id, w, h, d)
         fun at(x: Float, y: Float, r: Float = b[2]): FloatArray { val p = px(w, h, x, y); return floatArrayOf(p[0], p[1], r) }
         return when (id) {
-            4 -> at(2085f, 920f)                  // FIRE (big button, lower right)
-            1, 101 -> at(2355f, 715f)             // JUMP (also DROP in the plane)
-            2, 102 -> at(495f, 560f)              // RUN (above move stick)
-            17 -> at(2385f, 1015f)                // SIT / STAND (crouch, bottom-right)
-            57 -> at(1835f, 1040f)                // PRONE (left of FIRE)
-            5 -> at(1655f, 1040f, 25f * d)        // RELOAD (left of PRONE)
-            7 -> at(2420f, 555f, 33f * d)         // AIM (upper-right)
-            8 -> at(420f, 440f, 38f * d)          // left FIRE while scoped
-            9 -> at(1890f, 430f, 30f * d)         // SCOPE OFF while scoped
-            18 -> at(312f, 54f, 20f * d)          // BAG (top-left next to EXIT)
-            19, 119 -> at(640f, 54f, 19f * d)     // SOUND (top-left next to FPS/PING)
-            29 -> at(2460f, 210f, 22f * d)        // FPP / TPP view (under top-right panel)
-            31 -> at(185f, 435f, 26f * d)         // CANCEL heal (above mushroom/medkit)
-            46 -> at(495f, 875f)                  // STICK (left joystick)
-            47 -> at(265f, 210f, 58f * d)         // MINIMAP (top-left under EXIT/BAG/SETTINGS)
-            40 -> at(195f, 54f)                   // EXIT (top-left)
-            41 -> at(385f, 54f, 22f * d)          // SETTINGS gear (top-left beside BAG)
-            43 -> at(1235f, 935f, 168f * d)       // WEAPON 4-slot bar (bottom-centre above vitals)
-            44 -> at(2420f, 440f, 34f * d)        // SCOPE chip (above AIM)
-            45 -> at(885f, 470f)                  // LOOT LIST (left of crosshair)
-            48 -> at(2355f, 54f)                  // ALIVE / KILLS (top-right)
-            49 -> at(1288f, 86f)                  // ZONE TIMER (top-centre)
-            50 -> at(1235f, 1085f)                // EP / SHIELD / HP bars (bottom-centre under weapon slots)
-            51 -> at(2355f, 130f)                 // AMMO panel (top-right under alive/kills)
-            52 -> at(1288f, 36f)                  // COORDS (top-centre)
-            53 -> at(515f, 54f)                   // FPS | PING (top-left beside SETTINGS)
-            54 -> at(185f, 755f, 26f * d)         // ITEM: medkit (left of stick)
-            55 -> at(805f, 755f, 26f * d)         // ITEM: grenade (right of stick)
-            56 -> at(185f, 595f, 26f * d)         // ITEM: mushroom (above medkit)
+            4 -> at(2084f, 932f, 50f * d)         // FIRE (big button, lower right)
+            1, 101 -> at(2351f, 713f, 31f * d)    // JUMP (also DROP in the plane)
+            2, 102 -> at(500f, 471f, 31f * d)     // RUN (high above move stick)
+            17 -> at(2383f, 1011f, 31f * d)       // SIT / STAND (crouch, bottom-right)
+            57 -> at(1844f, 1045f, 31f * d)       // PRONE (left of FIRE)
+            5 -> at(1651f, 1045f, 25f * d)        // RELOAD (left of PRONE)
+            7 -> at(2351f, 482f, 33f * d)         // AIM (right side below SCOPE)
+            8 -> at(247f, 465f, 37f * d)          // left FIRE while scoped
+            9 -> at(1938f, 295f, 30f * d)         // SCOPE OFF while scoped
+            18 -> at(93f, 962f, 19f * d)          // BAG (bottom-left edge below medkit)
+            19, 119 -> at(410f, 194f, 18f * d)    // SOUND (under EXIT beside minimap)
+            29 -> at(2452f, 229f, 20f * d)        // FPP / TPP view (under settings gear)
+            31 -> at(80f, 421f, 28f * d)          // CANCEL heal (left edge above mushroom)
+            46 -> at(492f, 880f, 62f * d)         // STICK (left joystick)
+            47 -> at(183f, 170f, 58f * d)         // MINIMAP (top-left corner)
+            40 -> at(438f, 69f, 33f * d)          // EXIT (top bar beside minimap)
+            41 -> at(2496f, 76f, 23f * d)         // SETTINGS gear (top-right corner)
+            43 -> at(1236f, 918f, 128f * d)       // WEAPON 4-slot bar (aligned above vitals)
+            44 -> at(2452f, 339f, 34f * d)        // SCOPE chip (right edge above AIM)
+            45 -> at(1816f, 626f, 85f * d)        // LOOT LIST (right of centre)
+            48 -> at(2215f, 68f, 83f * d)         // ALIVE / KILLS (top-right left of gear)
+            49 -> at(1288f, 94f, 130f * d)        // ZONE TIMER (top-centre under coords)
+            50 -> at(1236f, 1067f, 128f * d)      // EP / SHIELD / HP bars (bottom-centre)
+            51 -> at(2251f, 162f, 66f * d)        // AMMO panel (top-right under alive/kills)
+            52 -> at(1288f, 42f, 95f * d)         // COORDS (top-centre)
+            53 -> at(673f, 71f, 49f * d)          // FPS | PING (top-left beside EXIT)
+            54 -> at(113f, 760f, 26f * d)         // ITEM: medkit (left edge below mushroom)
+            55 -> at(876f, 772f, 26f * d)         // ITEM: grenade (right of stick)
+            56 -> at(121f, 603f, 26f * d)         // ITEM: mushroom (left edge below cancel)
             else -> b
         }
     }

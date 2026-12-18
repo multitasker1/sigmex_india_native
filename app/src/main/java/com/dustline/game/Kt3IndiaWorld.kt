@@ -945,6 +945,8 @@ object IndiaShaders {
         uniform sampler2D uTexCliff;
         uniform sampler2D uTexDirt;
         uniform sampler2D uTexMask;
+        uniform sampler2D uTexRoad;
+        uniform sampler2D uTexShadow;
         uniform vec3 uCamPos;
         uniform vec3 uLightDir;
         $FOG_GLSL
@@ -961,6 +963,7 @@ object IndiaShaders {
             vec2 b = vPos.xz / 130.0;
             vec2 rUvA = vPos.xz / 22.0;
             vec2 rUvB = vPos.xz / 145.0;
+            vec2 maskUv = clamp((vPos.xz - vec2(-1066.6667)) / 2133.3333, 0.001, 0.999);
 
             vec3 n = normalize(vNor);
             vec3 biomeTex =
@@ -984,8 +987,7 @@ object IndiaShaders {
                 vec3 cliffCol = sampleDual(uTexCliff, vPos.xz / 18.0, vPos.xz / 110.0, farBlend);
                 normTex = mix(normTex, cliffCol, cliffMask * 0.78);
 
-                // Baked world mask: R = feathered village footpaths (A), G = rocky riverbanks (W)
-                vec2 maskUv = clamp((vPos.xz - vec2(-1066.6667)) / 2133.3333, 0.001, 0.999);
+                // Baked world mask: R = footpaths (A), G = rocky riverbanks (W), B = ground asphalt roads (S/L)
                 vec4 worldMask = texture(uTexMask, maskUv);
                 float bankMask = worldMask.g * (1.0 - clamp(vBeach * 0.75 + vZone.z * 0.55, 0.0, 1.0));
                 vec3 bankCol = mix(rockyCol, cliffCol, 0.55);
@@ -995,13 +997,24 @@ object IndiaShaders {
                 vec3 dirtCol = sampleDual(uTexDirt, vPos.xz / 10.5, vPos.xz / 72.0, farBlend) * vec3(0.95, 0.89, 0.80);
                 normTex = mix(normTex, dirtCol, pathMask * 0.88);
 
+                float roadRaw = worldMask.b * (1.0 - clamp(vBeach * 0.72, 0.0, 1.0));
+                if (roadRaw > 0.01) {
+                    vec3 roadTex = sampleDual(uTexRoad, vPos.xz / 6.5, vPos.xz / 22.0, farBlend) * vec3(0.56, 0.57, 0.59);
+                    float shoulder = smoothstep(0.14, 0.45, worldMask.b) * (1.0 - smoothstep(0.55, 0.84, worldMask.b));
+                    roadTex = mix(roadTex, vec3(0.46, 0.44, 0.39), shoulder * 0.48);
+                    normTex = mix(normTex, roadTex, smoothstep(0.08, 0.76, roadRaw) * 0.95);
+                }
+
                 // Subtle state tint while letting natural photographic grass/dirt/stone lead
                 vec3 tintedTex = mix(normTex, normTex * mix(vec3(1.0), vCol * 2.1, 0.20), 0.26) * vShade;
                 base = mix(base, tintedTex, clamp(sTotal, 0.0, 1.0));
             }
+            float sunVis = texture(uTexShadow, maskUv).r;
             float ndl = max(dot(n, uLightDir), 0.0);
             float hemi = 0.5 + 0.5 * n.y;
-            vec3 lit = base * (0.38 + 0.26 * hemi + 0.80 * ndl);
+            vec3 skyAmb = mix(vec3(0.42, 0.47, 0.41), vec3(0.68, 0.79, 0.94), hemi) * 0.70;
+            vec3 sunKey = vec3(1.20, 1.14, 0.98) * ndl * sunVis;
+            vec3 lit = base * (skyAmb + sunKey);
             outColor = vec4(applyAtmosphereFog(toSrgb(lit), vPos, uCamPos), 1.0);
         }
     """
@@ -2466,7 +2479,7 @@ internal object Ktv3Upgrades {
                     for (j in 0 until n) {
                         xs[j] = t[3 + 2 * j].toFloat()
                         zs[j] = t[4 + 2 * j].toFloat()
-                        ys[j] = rawHeightAt(xs[j], zs[j]) + 0.32f
+                        ys[j] = rawHeightAt(xs[j], zs[j])
                     }
                     roads.add(V3Road(hw, xs, ys, zs, isLifted = false))
                 }
@@ -2475,7 +2488,7 @@ internal object Ktv3Upgrades {
                     val xs = FloatArray(n); val ys = FloatArray(n); val zs = FloatArray(n)
                     for (j in 0 until n) {
                         xs[j] = t[3 + 3 * j].toFloat()
-                        ys[j] = t[4 + 3 * j].toFloat() + 0.32f
+                        ys[j] = t[4 + 3 * j].toFloat()
                         zs[j] = t[5 + 3 * j].toFloat()
                     }
                     roads.add(V3Road(hw, xs, ys, zs, isLifted = true))
@@ -2616,17 +2629,25 @@ internal object Ktv3Upgrades {
         for (w in rawWps) transformedWps.add(w)
         val archIndices = ArrayList<Int>(rawWps.size)
         val archBounds = ArrayList<FloatArray>(rawWps.size)
+        val archIsTaj = ArrayList<Boolean>(rawWps.size)
         for (wi in rawWps.indices) {
             val t = rawWps[wi]
             val mat = t[2].toInt()
-            if (mat == 7 || mat == 11 || mat == 15 || mat == 16 || mat == 17 || mat == 26 || mat == 31) continue
             val b = wpBounds(t) ?: continue
+            val inTajBox = b[6] in -140f..-21f && b[7] in -211f..-156f
+            // Strip Taj Mahal green lawn strips (mat=23) and artificial cone trees (mat=21)
+            if (inTajBox && (mat == 21 || mat == 23)) {
+                transformedWps[wi] = emptyList()
+                continue
+            }
+            if (mat == 7 || mat == 11 || mat == 15 || mat == 16 || mat == 17 || mat == 26 || mat == 31) continue
             if (mat == 13 || mat == 33 || mat == 34) {
                 val (rdD, _, rdHw) = closestRoadInfo(b[6], b[7], roads)
                 if (rdD <= rdHw + 4.5f) continue
             }
             archIndices.add(wi)
             archBounds.add(b)
+            archIsTaj.add(inTajBox)
         }
 
         val visited = BooleanArray(archIndices.size)
@@ -2640,12 +2661,21 @@ internal object Ktv3Upgrades {
             val q = java.util.ArrayDeque<Int>()
             q.add(si)
             val members = ArrayList<Int>()
+            var clusterHasTaj = archIsTaj[si]
             while (q.isNotEmpty()) {
                 val c = q.removeFirst()
                 members.add(c)
                 val cb = archBounds[c]
+                val cTaj = archIsTaj[c]
+                if (cTaj) clusterHasTaj = true
                 for (ni in archIndices.indices) {
                     if (visited[ni]) continue
+                    if (cTaj && archIsTaj[ni]) {
+                        // Keep entire Taj Mahal + Charbagh + Main Gate unified as one monument complex
+                        visited[ni] = true
+                        q.addLast(ni)
+                        continue
+                    }
                     val nb = archBounds[ni]
                     val dx = nb[6] - cb[6]; val dz = nb[7] - cb[7]
                     if (dx * dx + dz * dz <= clusterR2) {
@@ -2665,18 +2695,24 @@ internal object Ktv3Upgrades {
                 if (b[2] < minY) minY = b[2]; if (b[3] > maxY) maxY = b[3]
                 if (b[4] < minZ) minZ = b[4]; if (b[5] > maxZ) maxZ = b[5]
             }
-            val cx0 = 0.5f * (minX + maxX)
-            val cz0 = 0.5f * (minZ + maxZ)
 
             fun footprintClear(ox: Float, oz: Float, requireLand: Boolean): Boolean {
-                for (ix in 0..2) for (iz in 0..2) {
-                    val fx = (minX + ox - 2.2f) + (ix / 2f) * (maxX - minX + 4.4f)
+                val xGrid = if (clusterHasTaj) 5 else 2
+                for (ix in 0..xGrid) for (iz in 0..2) {
+                    val fx = (minX + ox - 2.2f) + (ix / xGrid.toFloat()) * (maxX - minX + 4.4f)
                     val fz = (minZ + oz - 2.2f) + (iz / 2f) * (maxZ - minZ + 4.4f)
                     val (rdD, _, rdHw) = closestRoadInfo(fx, fz, roads)
                     if (rdD < rdHw + 2.8f) return false
                     val (rvD, _, rvHw) = closestRiver(fx, fz, rivers)
-                    if (rvD < rvHw + 2.4f) return false
-                    if (requireLand && rawHeightAt(fx, fz) <= 0.35f) return false
+                    if (rvD < rvHw + (if (clusterHasTaj) 5.0f else 2.4f)) return false
+                    if (requireLand && rawHeightAt(fx, fz) <= (if (clusterHasTaj) 1.0f else 0.35f)) return false
+                }
+                if (clusterHasTaj && requireLand) {
+                    val padMinX = minX + ox - 7.5f; val padMaxX = maxX + ox + 7.5f
+                    val padMinZ = minZ + oz - 7.5f; val padMaxZ = maxZ + oz + 7.5f
+                    for (rh in rawHouses) {
+                        if (rh.x in padMinX..padMaxX && rh.z in padMinZ..padMaxZ) return false
+                    }
                 }
                 return true
             }
@@ -2684,7 +2720,8 @@ internal object Ktv3Upgrades {
             var shiftX = 0f; var shiftZ = 0f
             if (!footprintClear(0f, 0f, requireLand = false)) {
                 var found = false
-                for (stepR in 1..11) {
+                val maxSteps = if (clusterHasTaj) 16 else 11
+                for (stepR in 1..maxSteps) {
                     val rad = stepR * 5.5f
                     for (angI in 0 until 24) {
                         val a = angI * (2f * PI.toFloat() / 24f)
@@ -2711,7 +2748,7 @@ internal object Ktv3Upgrades {
 
             val pMinX = minX + shiftX - 3.2f; val pMaxX = maxX + shiftX + 3.2f
             val pMinZ = minZ + shiftZ - 3.2f; val pMaxZ = maxZ + shiftZ + 3.2f
-            val skirt = 6.0f
+            val skirt = if (clusterHasTaj) 10.0f else 6.0f
             val gi0 = floor((pMinX - skirt - x0) / cell).toInt().coerceIn(0, grid - 1)
             val gi1 = ceil((pMaxX + skirt - x0) / cell).toInt().coerceIn(0, grid - 1)
             val gk0 = floor((pMinZ - skirt - x0) / cell).toInt().coerceIn(0, grid - 1)
@@ -3016,9 +3053,9 @@ internal object Ktv3Upgrades {
         }
     }
 
-    /** Generates 1024x1024 ARGB_8888 terrain surface mask: R = feathered village paths (A), G = rocky riverbanks (W). */
+    /** Generates 2048x2048 ARGB_8888 terrain surface mask: R = footpaths (A), G = riverbanks (W), B = ground asphalt roads (S/L). */
     fun buildWorldMaskBitmap(parts: V3SceneParts): Bitmap {
-        val sz = 1024
+        val sz = 2048
         val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
         bmp.eraseColor(0xFF000000.toInt())
         val canvas = android.graphics.Canvas(bmp)
@@ -3048,13 +3085,13 @@ internal object Ktv3Upgrades {
             canvas.drawPath(p, paint)
         }
 
-        // Red channel: feathered dirt footpaths & village lanes (no hovering 3D ribbon strips!)
+        // Red channel: feathered dirt footpaths & village lanes
         for (seg in parts.pathList) {
             if (seg.xs.size < 2) continue
             val p = android.graphics.Path()
             p.moveTo((seg.xs[0] - x0) * scale, (seg.zs[0] - x0) * scale)
             for (j in 1 until seg.xs.size) p.lineTo((seg.xs[j] - x0) * scale, (seg.zs[j] - x0) * scale)
-            val bw = max(1.8f, seg.width * scale)
+            val bw = max(2.4f, seg.width * scale)
             paint.color = Color.rgb(95, 0, 0)
             paint.strokeWidth = bw * 1.45f
             canvas.drawPath(p, paint)
@@ -3065,7 +3102,206 @@ internal object Ktv3Upgrades {
             paint.strokeWidth = bw * 0.72f
             canvas.drawPath(p, paint)
         }
+
+        // Blue channel: ground asphalt roads rendered directly onto terrain (no hovering 3D ribbon strip)
+        for (rd in parts.roadList) {
+            if (rd.xs.size < 2) continue
+            val p = android.graphics.Path()
+            p.moveTo((rd.xs[0] - x0) * scale, (rd.zs[0] - x0) * scale)
+            for (j in 1 until rd.xs.size) p.lineTo((rd.xs[j] - x0) * scale, (rd.zs[j] - x0) * scale)
+            val bw = max(2.6f, (rd.hw * 2f) * scale)
+            paint.color = Color.rgb(0, 0, 125)
+            paint.strokeWidth = bw * 1.24f
+            canvas.drawPath(p, paint)
+            paint.color = Color.rgb(0, 0, 255)
+            paint.strokeWidth = bw * 0.98f
+            canvas.drawPath(p, paint)
+        }
         return bmp
+    }
+
+    /**
+     * Generates an opaque 2048x2048 ARGB_8888 directional daylight shadow map (RGB = sunlight visibility 0..1, A = 255).
+     * Projects soft cool shadows along (-uLightDir.xz / uLightDir.y) for all trees, village houses, and monuments.
+     */
+    fun buildWorldShadowBitmap(parts: V3SceneParts): Bitmap {
+        val sz = 2048
+        val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(0xFFFFFFFF.toInt())
+        val canvas = android.graphics.Canvas(bmp)
+        val x0 = TerrainData.X0
+        val span = TerrainData.GRID * TerrainData.CELL
+        val scale = sz / span
+
+        // Opposite of sun vector normalize(-55, 67.5, 35) -> shadow falls Southeast (+0.815 * h, -0.5185 * h)
+        val sxPerM = 55f / 67.5f
+        val szPerM = -35f / 67.5f
+
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.FILL
+        }
+
+        // 1. Directional & base contact shadows for every tree
+        for (tb in parts.trees) {
+            val inst = tb.inst
+            var idx = 0
+            while (idx + 4 < inst.size) {
+                val tx = inst[idx]
+                val tz = inst[idx + 2]
+                val hM = (inst[idx + 4] * tb.nativeHeight).coerceIn(3f, 22f)
+                idx += 5
+
+                // Root / trunk base ambient contact shadow
+                val basePx = (tx - x0) * scale
+                val basePz = (tz - x0) * scale
+                val baseR = max(1.1f, hM * 0.16f) * scale
+                p.shader = android.graphics.RadialGradient(
+                    basePx, basePz, baseR,
+                    intArrayOf(Color.argb(145, 22, 34, 46), Color.argb(0, 22, 34, 46)),
+                    floatArrayOf(0f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                canvas.drawCircle(basePx, basePz, baseR, p)
+
+                // Cast directional canopy shadow (parchayi)
+                val crownFactor = when (tb.kind) {
+                    2 -> 0.80f   // tall coconut palm crown
+                    1 -> 0.60f   // crape myrtle vase crown
+                    else -> 0.64f // broadleaf shade tree
+                }
+                val crownRadM = when (tb.kind) {
+                    2 -> max(2.2f, hM * 0.28f)
+                    1 -> max(2.5f, hM * 0.39f)
+                    else -> max(2.8f, hM * 0.44f)
+                }
+                val castX = tx + sxPerM * hM * crownFactor
+                val castZ = tz + szPerM * hM * crownFactor
+                val cxPx = (castX - x0) * scale
+                val czPx = (castZ - x0) * scale
+                val crPx = crownRadM * scale
+                val coreAlpha = if (tb.kind == 2) 155 else 198
+                p.shader = android.graphics.RadialGradient(
+                    cxPx, czPx, crPx,
+                    intArrayOf(
+                        Color.argb(coreAlpha, 18, 28, 40),
+                        Color.argb((coreAlpha * 0.78f).toInt(), 20, 32, 44),
+                        Color.argb(0, 20, 32, 44)
+                    ),
+                    floatArrayOf(0f, 0.56f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                canvas.drawCircle(cxPx, czPx, crPx, p)
+
+                // Connecting mid-trunk penumbra so shadow feels tied to the tree trunk
+                if (tb.kind == 2 || hM > 7.5f) {
+                    val midX = tx + sxPerM * hM * (crownFactor * 0.46f)
+                    val midZ = tz + szPerM * hM * (crownFactor * 0.46f)
+                    val mxPx = (midX - x0) * scale
+                    val mzPx = (midZ - x0) * scale
+                    val mrPx = max(1.4f, hM * 0.17f) * scale
+                    p.shader = android.graphics.RadialGradient(
+                        mxPx, mzPx, mrPx,
+                        intArrayOf(Color.argb(120, 20, 32, 44), Color.argb(0, 20, 32, 44)),
+                        floatArrayOf(0f, 1f),
+                        android.graphics.Shader.TileMode.CLAMP
+                    )
+                    canvas.drawCircle(mxPx, mzPx, mrPx, p)
+                }
+            }
+        }
+
+        // 2. Grounding directional shadows for village houses
+        val houseR = floatArrayOf(3.8f, 4.2f, 4.8f, 4.0f, 4.4f, 4.6f, 4.8f, 5.2f)
+        for (h in parts.houseInsts) {
+            val radM = houseR[h.kind.coerceIn(0, 7)] * h.scale * 0.72f
+            val castX = h.x + sxPerM * 3.8f
+            val castZ = h.z + szPerM * 3.8f
+            val hxPx = (castX - x0) * scale
+            val hzPx = (castZ - x0) * scale
+            val hrPx = radM * 1.12f * scale
+            p.shader = android.graphics.RadialGradient(
+                hxPx, hzPx, hrPx,
+                intArrayOf(Color.argb(135, 22, 34, 46), Color.argb(85, 22, 34, 46), Color.argb(0, 22, 34, 46)),
+                floatArrayOf(0f, 0.58f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(hxPx, hzPx, hrPx, p)
+        }
+
+        // 3. Monument sun shadows (walls, domes, gates)
+        for (b in parts.wpColliders) {
+            val bh = b.hy * 2f
+            val bxSpan = b.hx * 2f
+            val bzSpan = b.hz * 2f
+            if (bh < 2.2f || bxSpan > 36f || bzSpan > 36f) continue
+            val cx = b.cx + sxPerM * min(bh, 12f) * 0.42f
+            val cz = b.cz + szPerM * min(bh, 12f) * 0.42f
+            val radM = max(1.8f, 0.55f * max(bxSpan, bzSpan))
+            val px = (cx - x0) * scale
+            val pz = (cz - x0) * scale
+            val pr = radM * 1.35f * scale
+            p.shader = android.graphics.RadialGradient(
+                px, pz, pr,
+                intArrayOf(Color.argb(120, 22, 34, 46), Color.argb(0, 22, 34, 46)),
+                floatArrayOf(0f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(px, pz, pr, p)
+        }
+
+        p.shader = null
+        return bmp
+    }
+
+    /**
+     * Emits 3D road deck ribbon spans ONLY for bridges and their sloped approaches (dhalan),
+     * while anchoring non-bridge vertices flush to terrain so ground roads use terrain texture cleanly.
+     */
+    fun emitBridgeRoadSpans(out: V3Batch, r: V3Road, heightAt: (Float, Float) -> Float) {
+        val n = r.xs.size
+        if (n < 2) return
+        val gY = FloatArray(n) { heightAt(r.xs[it], r.zs[it]) }
+        val clear = FloatArray(n) { r.ys[it] - gY[it] }
+        val bridgeCore = BooleanArray(n) { clear[it] > 0.28f }
+        val inBridgeOrRamp = BooleanArray(n)
+
+        var i = 0
+        while (i < n) {
+            if (!bridgeCore[i]) {
+                i++
+                continue
+            }
+            var s = i
+            while (s > 0 && (bridgeCore[s - 1] || clear[s - 1] > 0.05f)) s--
+            if (s > 0) s--
+            var e = i
+            while (e < n - 1 && (bridgeCore[e + 1] || clear[e + 1] > 0.05f)) e++
+            if (e < n - 1) e++
+
+            val cnt = e - s + 1
+            if (cnt >= 2) {
+                val subX = FloatArray(cnt)
+                val subY = FloatArray(cnt)
+                val subZ = FloatArray(cnt)
+                for (k in 0 until cnt) {
+                    val idx = s + k
+                    inBridgeOrRamp[idx] = true
+                    subX[k] = r.xs[idx]
+                    subZ[k] = r.zs[idx]
+                    val isEndToe = (k == 0 || k == cnt - 1) && clear[idx] <= 0.14f
+                    subY[k] = if (isEndToe) gY[idx] - 0.06f else max(r.ys[idx], gY[idx] + 0.02f)
+                }
+                V3Geo.ribbon(out, subX, subY, subZ, cnt, r.hw * 2f, V3Palette.ROAD, continuousUv = true)
+            }
+            i = e + 1
+        }
+
+        // Keep flat ground road segments anchored to ground elevation for physics & footY queries
+        for (j in 0 until n) {
+            if (!inBridgeOrRamp[j]) {
+                r.ys[j] = gY[j]
+            }
+        }
     }
 }
 
@@ -3436,7 +3672,7 @@ object Ktv3SceneBuilder {
 
             val postSampler = V3HeightSampler(sanitized.carvedTerrainBytes)
             for (r in sanitized.rivers) Ktv3Upgrades.emitFlowingRiverRibbon(water, r)
-            for (rd in sanitized.roads) V3Geo.ribbon(roads, rd.xs, rd.ys, rd.zs, rd.xs.size, rd.hw * 2f, V3Palette.ROAD, continuousUv = true)
+            for (rd in sanitized.roads) Ktv3Upgrades.emitBridgeRoadSpans(roads, rd) { x, z -> postSampler.heightAt(x, z) }
             Ktv3Upgrades.emitFilteredEmbanks(embank, sanitized.embanks, sanitized.rivers, sanitized.roads)
             Ktv3BridgeUpgrades.buildCurvedBridges(bridges, sanitized.roads, sanitized.rivers) { x, z -> postSampler.heightAt(x, z) }
 
@@ -3496,9 +3732,35 @@ object Ktv3SceneBuilder {
                 }
             }
             for (wt in sanitized.transformedWps) {
-                if (Ktv3Upgrades.shouldKeepWp(wt, sanitized.roads)) {
+                if (wt.isNotEmpty() && Ktv3Upgrades.shouldKeepWp(wt, sanitized.roads)) {
                     addPrim(world, wt, 1, pal)
                     extractWpCollider(wt, wpColList)
+                }
+            }
+
+            // Plant realistic game trees in the shifted Taj Mahal Charbagh garden rows (no patti / cone trees)
+            val tajSh = sanitized.landmarkShifts["taj"]
+            val tajSx = tajSh?.get(0) ?: 0f
+            val tajSz = tajSh?.get(1) ?: 0f
+            val tajZc = -183.5f + tajSz
+            val xsGarden = floatArrayOf(-81f + tajSx, -68f + tajSx, -55f + tajSx, -42f + tajSx)
+            val zOffsets = floatArrayOf(-12.5f, 12.5f, -19.5f, 19.5f)
+            for (xi in xsGarden.indices) {
+                for (zi in zOffsets.indices) {
+                    if (zi >= 2 && (xi == 1 || xi == 2)) continue
+                    val tx = xsGarden[xi]
+                    val tz = tajZc + zOffsets[zi]
+                    val (rdD, _, rdHw) = Ktv3Upgrades.closestRoadInfo(tx, tz, sanitized.roads)
+                    if (rdD < rdHw + 2.2f) continue
+                    val (rvD, _, rvHw) = Ktv3Upgrades.closestRiver(tx, tz, sanitized.rivers)
+                    if (rvD < rvHw + 2.0f) continue
+                    val py = postSampler.heightAt(tx, tz)
+                    if (py <= 0.4f) continue
+                    val tk = if ((xi + zi) % 3 == 0) 1 else 0
+                    val yaw = ((xi * 1.17f + zi * 2.09f) % (2f * PI.toFloat()))
+                    val th = if (tk == 1) 6.6f else 8.1f
+                    treeInst[tk].add(tx); treeInst[tk].add(py - 0.06f); treeInst[tk].add(tz)
+                    treeInst[tk].add(yaw); treeInst[tk].add(th)
                 }
             }
         } else {
@@ -4023,6 +4285,7 @@ object Ktv3Shaders {
         uniform sampler2D uTexBrick;
         uniform sampler2D uTexCliff;
         uniform sampler2D uTexDirt;
+        uniform sampler2D uTexShadow;
         uniform float uTime;
         $UP_SHARED_GLSL
         out vec4 outColor;
@@ -4038,6 +4301,7 @@ object Ktv3Shaders {
             vec3 viewDir = normalize(uCamPos - vWorld);
             vec3 baseLin = toLin(vCol);
             int id = int(vMat + 0.5);
+            vec2 shadowUv = clamp((vWorld.xz - vec2(-1066.6667)) / 2133.3333, 0.001, 0.999);
 
             // Reflecting pool / Sarovar water inside monuments
             if (id == 3 || id == 35) {
@@ -4078,20 +4342,21 @@ object Ktv3Shaders {
                 roughPow = 54.0;
                 specAmt = 0.65;
             } else if (id == 21 || id == 22 || id == 23 || id == 24 || id == 27) {
-                // Soft foliage & blossom subsurface wrap
+                // Soft foliage & blossom subsurface wrap in bright daylight
                 float wrap = max(0.0, (dot(n, uLightDir) + 0.45) / 1.45);
                 float hemi = 0.5 + 0.5 * n.y;
-                vec3 leafLit = baseLin * (0.40 + 0.28 * hemi + 0.72 * wrap);
+                vec3 leafLit = baseLin * (0.48 + 0.32 * hemi + 0.86 * wrap);
                 outColor = vec4(applyAtmosphereFog(toSrgb(leafLit), vWorld, uCamPos), 1.0);
                 return;
             }
 
+            float sunVis = (id == 20) ? 1.0 : mix(1.0, texture(uTexShadow, shadowUv).r, 0.45);
             float ndl = max(dot(n, uLightDir), 0.08) * 0.78 + abs(dot(n, uLightDir)) * 0.22;
             float hemi = 0.5 + 0.5 * n.y;
             vec3 h = normalize(uLightDir + viewDir);
-            float spec = pow(max(dot(n, h), 1e-4), roughPow) * specAmt;
+            float spec = pow(max(dot(n, h), 1e-4), roughPow) * specAmt * sunVis;
             vec3 goldBoost = (id == 12 || id == 33) ? albedo * spec * 1.6 : vec3(spec);
-            vec3 lit = albedo * (0.40 + 0.24 * hemi + 0.76 * ndl) + goldBoost;
+            vec3 lit = albedo * (0.46 + 0.28 * hemi + 0.90 * ndl * sunVis) + goldBoost;
             outColor = vec4(applyAtmosphereFog(toSrgb(lit), vWorld, uCamPos), 1.0);
         }
     """
@@ -4104,21 +4369,24 @@ object Ktv3Shaders {
         in float vMat;
         in vec2 vUv;
         uniform sampler2D uTexRoad;
+        uniform sampler2D uTexShadow;
         $UP_SHARED_GLSL
         out vec4 outColor;
         void main() {
             vec3 texNear = srgbSample(uTexRoad, vWorld.xz / 6.5);
             vec3 texAligned = srgbSample(uTexRoad, vec2(vUv.x * 1.6, (vWorld.x + vWorld.z) * 0.075));
-            vec3 asp = mix(texNear, texAligned, 0.45) * vec3(0.55, 0.56, 0.58);
+            vec3 asp = mix(texNear, texAligned, 0.45) * vec3(0.58, 0.59, 0.61);
             float edgeL = 1.0 - smoothstep(0.04, 0.08, vUv.x);
             float edgeR = smoothstep(0.92, 0.96, vUv.x);
             float centerX = 1.0 - smoothstep(0.015, 0.04, abs(vUv.x - 0.5));
             float dash = step(0.42, fract(vUv.y * 0.5));
             float laneLine = clamp(edgeL + edgeR + centerX * dash, 0.0, 1.0);
-            vec3 base = mix(asp, vec3(0.78, 0.76, 0.69), laneLine * 0.92);
+            vec3 base = mix(asp, vec3(0.80, 0.78, 0.71), laneLine * 0.92);
             vec3 n = normalize(vNor);
+            vec2 shadowUv = clamp((vWorld.xz - vec2(-1066.6667)) / 2133.3333, 0.001, 0.999);
+            float sunVis = texture(uTexShadow, shadowUv).r;
             float ndl = max(dot(n, uLightDir), 0.35);
-            vec3 lit = base * (0.48 + 0.62 * ndl);
+            vec3 lit = base * (0.50 + 0.80 * ndl * mix(0.28, 1.0, sunVis));
             outColor = vec4(applyAtmosphereFog(toSrgb(lit), vWorld, uCamPos), 1.0);
         }
     """
@@ -4531,6 +4799,7 @@ private class V3ProgLocs(val prog: Int) {
     val uTexBeach = if (prog != 0) GLES30.glGetUniformLocation(prog, "uTexBeach") else -1
     val uTexRocky = if (prog != 0) GLES30.glGetUniformLocation(prog, "uTexRocky") else -1
     val uTexMask = if (prog != 0) GLES30.glGetUniformLocation(prog, "uTexMask") else -1
+    val uTexShadow = if (prog != 0) GLES30.glGetUniformLocation(prog, "uTexShadow") else -1
 }
 
 class Ktv3Renderer(
@@ -4557,7 +4826,7 @@ class Ktv3Renderer(
     private var upWorldInstLoc: V3ProgLocs? = null
     private var upRoadLoc: V3ProgLocs? = null
     private var upWaterLoc: V3ProgLocs? = null
-    private var textures = IntArray(10)
+    private var textures = IntArray(11)
 
     private lateinit var terrainMesh: V3GpuMesh
     private lateinit var seaMesh: V3GpuMesh
@@ -4709,11 +4978,14 @@ class Ktv3Renderer(
             }
             GLES30.glActiveTexture(GLES30.GL_TEXTURE7); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[8])
             GLES30.glActiveTexture(GLES30.GL_TEXTURE8); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[9])
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE9); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[7])
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE10); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[10])
             GLES30.glUniform1i(loc.uTexGrass, 0); GLES30.glUniform1i(loc.uTexSoil, 1)
             GLES30.glUniform1i(loc.uTexSnow, 2); GLES30.glUniform1i(loc.uTexBrick, 3)
             GLES30.glUniform1i(loc.uTexBeach, 4); GLES30.glUniform1i(loc.uTexRocky, 5)
             GLES30.glUniform1i(loc.uTexCliff, 6); GLES30.glUniform1i(loc.uTexDirt, 7)
-            GLES30.glUniform1i(loc.uTexMask, 8)
+            GLES30.glUniform1i(loc.uTexMask, 8); GLES30.glUniform1i(loc.uTexRoad, 9)
+            GLES30.glUniform1i(loc.uTexShadow, 10)
             GLES30.glUniformMatrix4fv(loc.uMVP, 1, false, mvp, 0)
             setShared(loc, ex, ey, ez, fogNear, fogFar)
             terrainMesh.draw()
@@ -4733,6 +5005,9 @@ class Ktv3Renderer(
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[7])
             GLES30.glUniform1i(loc.uTexRoad, 0)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[10])
+            GLES30.glUniform1i(loc.uTexShadow, 1)
             GLES30.glUniformMatrix4fv(loc.uMVP, 1, false, mvp, 0)
             setShared(loc, ex, ey, ez, fogNear, fogFar)
             roadMesh.draw()
@@ -4767,6 +5042,7 @@ class Ktv3Renderer(
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[3]); GLES30.glUniform1i(loc.uTexBrick, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[6]); GLES30.glUniform1i(loc.uTexCliff, 1)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE2); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[8]); GLES30.glUniform1i(loc.uTexDirt, 2)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE3); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[10]); GLES30.glUniform1i(loc.uTexShadow, 3)
     }
 
     private fun setShared(loc: V3ProgLocs, ex: Float, ey: Float, ez: Float, fogNear: Float, fogFar: Float) {
@@ -4806,6 +5082,15 @@ class Ktv3Renderer(
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
         GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, maskBmp, 0)
         maskBmp.recycle()
+
+        val shadowBmp = Ktv3Upgrades.buildWorldShadowBitmap(parts)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[10])
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, shadowBmp, 0)
+        shadowBmp.recycle()
     }
 }
 
@@ -4823,7 +5108,8 @@ class Ktv3GpuWorld(
     private var upWorldInstLoc: V3ProgLocs? = null
     private var upRoadLoc: V3ProgLocs? = null
     private var upWaterLoc: V3ProgLocs? = null
-    private val textures = IntArray(10)
+    private val textures = IntArray(11)
+    val shadowTexId: Int get() = textures[10]
 
     private var terrainMesh = V3GpuMesh(0, 0)
     private var seaMesh = V3GpuMesh(0, 0)
@@ -4896,11 +5182,14 @@ class Ktv3GpuWorld(
             }
             GLES30.glActiveTexture(GLES30.GL_TEXTURE7); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[8])
             GLES30.glActiveTexture(GLES30.GL_TEXTURE8); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[9])
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE9); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[7])
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE10); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[10])
             GLES30.glUniform1i(loc.uTexGrass, 0); GLES30.glUniform1i(loc.uTexSoil, 1)
             GLES30.glUniform1i(loc.uTexSnow, 2); GLES30.glUniform1i(loc.uTexBrick, 3)
             GLES30.glUniform1i(loc.uTexBeach, 4); GLES30.glUniform1i(loc.uTexRocky, 5)
             GLES30.glUniform1i(loc.uTexCliff, 6); GLES30.glUniform1i(loc.uTexDirt, 7)
-            GLES30.glUniform1i(loc.uTexMask, 8)
+            GLES30.glUniform1i(loc.uTexMask, 8); GLES30.glUniform1i(loc.uTexRoad, 9)
+            GLES30.glUniform1i(loc.uTexShadow, 10)
             GLES30.glUniformMatrix4fv(loc.uMVP, 1, false, mvp, 0)
             setShared(loc, ex, ey, ez, fogNear, fogFar)
             terrainMesh.draw()
@@ -4920,6 +5209,9 @@ class Ktv3GpuWorld(
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[7])
             GLES30.glUniform1i(loc.uTexRoad, 0)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[10])
+            GLES30.glUniform1i(loc.uTexShadow, 1)
             GLES30.glUniformMatrix4fv(loc.uMVP, 1, false, mvp, 0)
             setShared(loc, ex, ey, ez, fogNear, fogFar)
             roadMesh.draw()
@@ -4963,6 +5255,7 @@ class Ktv3GpuWorld(
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[3]); GLES30.glUniform1i(loc.uTexBrick, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[6]); GLES30.glUniform1i(loc.uTexCliff, 1)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE2); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[8]); GLES30.glUniform1i(loc.uTexDirt, 2)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE3); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[10]); GLES30.glUniform1i(loc.uTexShadow, 3)
     }
 
     private fun setShared(loc: V3ProgLocs, ex: Float, ey: Float, ez: Float, fogNear: Float, fogFar: Float) {
@@ -5002,5 +5295,14 @@ class Ktv3GpuWorld(
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
         GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, maskBmp, 0)
         maskBmp.recycle()
+
+        val shadowBmp = Ktv3Upgrades.buildWorldShadowBitmap(parts)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textures[10])
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, shadowBmp, 0)
+        shadowBmp.recycle()
     }
 }

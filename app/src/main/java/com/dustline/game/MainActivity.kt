@@ -540,10 +540,19 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    private var defeatMusicStarted = false
+
     private fun beginMatch(map: MapData, warm: Boolean = true, img: MapImage? = cachedMapImg): Boolean {
         return try {
+            defeatMusicStarted = false
             game?.let { it.onPause(); root.removeView(it) }
-            val g = GameScreen(this, map, sfx, { r -> leaveMatch(r) }, { r -> applyResult(r) }, { restartMatch() }, { openSettings(true) }, warm, { mapData?.let { beginMatch(it, false) } }, { sum -> showResult(sum) }, img)
+            val g = GameScreen(
+                this, map, sfx,
+                { r -> leaveMatch(r) }, { r -> applyResult(r) }, { restartMatch() }, { openSettings(true) },
+                warm, { mapData?.let { beginMatch(it, false) } }, { sum -> showResult(sum) },
+                img,
+                { if (!defeatMusicStarted) { defeatMusicStarted = true; music.play(MusicManager.Track.DEFEAT) } }
+            )
             g.setCharacter(profile.char)
             game = g
             root.addView(g, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -636,7 +645,12 @@ class MainActivity : AppCompatActivity() {
         avatar.panel = false; avatar.panelLeft = false; avatar.usePreview = false
         avatar.fixedSpin = Math.PI.toFloat()   // turned half a circle: the character faces the camera (0.35 showed his back)
         avatar.charId = profile.char; avatar.visibility = View.VISIBLE; avatar.onResume()
-        music.play(if (sum.won) MusicManager.Track.WIN else MusicManager.Track.DEFEAT)
+        if (sum.won) {
+            music.play(MusicManager.Track.WIN)
+        } else if (!defeatMusicStarted) {
+            defeatMusicStarted = true
+            music.play(MusicManager.Track.DEFEAT)
+        }
         resultView.show(sum, account?.name ?: "PLAYER")
         resultView.postDelayed({
             if (!resultLeaving && resultView.visibility == View.VISIBLE) {

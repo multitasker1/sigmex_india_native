@@ -46,8 +46,8 @@ object Prefs {
         return o
     }
 
-    /** Phase 61: default HUD layout = reference reference screenshot (older saved layouts are dropped once). Phase 55: the default HUD layout changed (item slots, loot list, PRONE ...). A layout saved by an older version is dropped ONCE so everybody sees the new default positions. */
-    const val HUD_VER = 62
+    /** Phase 63: default HUD layout updated to match new control screenshot (older saved layouts are dropped once). */
+    const val HUD_VER = 63
 
     private fun hudLoad(o: JSONObject?, ver: Int) {
         hudAdj.clear()

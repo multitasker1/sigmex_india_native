@@ -17,7 +17,7 @@ import kotlin.math.sin
 import kotlin.math.cos
 
 /** GL map view + touch HUD: stick = move (body turns to the stick direction, mobile BR style), drag right = rotate camera only, FIRE / RELOAD / JUMP / RUN, weapon chip, EXIT. */
-class GameScreen(ctx: Context, map: MapData, sfx: SoundFx?, private val onExit: (MatchResult?) -> Unit, private val onResult: (MatchResult) -> Unit, private val onRestart: () -> Unit, private val onSettings: () -> Unit, warm: Boolean = false, private val onWarmEnd: () -> Unit = {}, private val onFinish: (MatchSummary) -> Unit = {}, prebuiltMapImg: MapImage? = null) : FrameLayout(ctx) {
+class GameScreen(ctx: Context, map: MapData, sfx: SoundFx?, private val onExit: (MatchResult?) -> Unit, private val onResult: (MatchResult) -> Unit, private val onRestart: () -> Unit, private val onSettings: () -> Unit, warm: Boolean = false, private val onWarmEnd: () -> Unit = {}, private val onFinish: (MatchSummary) -> Unit = {}, prebuiltMapImg: MapImage? = null, private val onDefeat: () -> Unit = {}) : FrameLayout(ctx) {
     private val renderer = GameRenderer(ctx, map, sfx)
     private var warmHandled = false
     init { if (warm) renderer.startWarmup() }
@@ -181,7 +181,8 @@ class GameScreen(ctx: Context, map: MapData, sfx: SoundFx?, private val onExit: 
         private fun circle(id: Int, w: Float, h: Float): FloatArray = HudLayout.circle(id, w, h, d)
         /** draws a HUD block at the player's own position + size (HUD editor ids 48..52): code between wBegin / c.restore() is written for the DEFAULT position */
         private fun wBegin(c: Canvas, id: Int, w: Float, h: Float) {
-            val k = HudLayout.circle(id, w, h, d); val b = HudLayout.base(id, w, h, d); val s = HudLayout.scale(id)
+            val k = HudLayout.circle(id, w, h, d); val b = HudLayout.base(id, w, h, d)
+            val s = if (b[2] > 0f) k[2] / b[2] else HudLayout.scale(id)
             c.save(); c.translate(k[0], k[1]); c.scale(s, s); c.translate(-b[0], -b[1])
         }
 
@@ -540,7 +541,7 @@ class GameScreen(ctx: Context, map: MapData, sfx: SoundFx?, private val onExit: 
         private val rockets = ArrayList<WinRocket>()
         private val sparks = ArrayList<WinSpark>()
         private val fwCols = intArrayOf(0xFFFFD60A.toInt(), 0xFFFF5A36.toInt(), 0xFF4CD6FF.toInt(), 0xFF7CFF6B.toInt(), 0xFFFF6BD6.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFA23A.toInt())
-        private var fxLast = 0L; private var fxSpawn = 0f; private var winBuzzed = false
+        private var fxLast = 0L; private var fxSpawn = 0f; private var winBuzzed = false; private var defeatSoundStarted = false
         private val fxRnd = java.util.Random()
 
         private fun easeOut(x: Float): Float { val t = x.coerceIn(0f, 1f); return 1f - (1f - t) * (1f - t) * (1f - t) }
@@ -631,27 +632,41 @@ class GameScreen(ctx: Context, map: MapData, sfx: SoundFx?, private val onExit: 
                     val path = Path(); path.moveTo(sx - 26f * d + sk, top); path.lineTo(sx + 26f * d + sk, top); path.lineTo(sx + 26f * d - sk, bot); path.lineTo(sx - 26f * d - sk, bot); path.close()
                     fxPaint.color = 0x66FFFFFF; c.drawPath(path, fxPaint); c.restore()
                 }
-                // text
+                // text + ceremonial saffron flag (replacing WINNER !)
                 val tin = ((t - 0.28f) / 0.32f)
                 if (tin > 0f) {
-                    val ts = bandH * 0.78f
-                    txPaint.typeface = Ui.FONT_BOLD; txPaint.textSize = ts; txPaint.textAlign = Paint.Align.CENTER; txPaint.letterSpacing = 0.06f; txPaint.style = Paint.Style.FILL
+                    val winLabel = "जय जय श्री राम"
+                    txPaint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    txPaint.textAlign = Paint.Align.CENTER
+                    txPaint.letterSpacing = 0f
+                    txPaint.style = Paint.Style.FILL
+                    var ts = bandH * 0.62f
+                    txPaint.textSize = ts
+                    val maxTxtW = w * 0.66f
+                    val mw = txPaint.measureText(winLabel)
+                    if (mw > maxTxtW && mw > 0f) { ts *= (maxTxtW / mw); txPaint.textSize = ts }
+                    val flagH = bandH * 0.78f
+                    val flagSpan = flagH * 0.78f
+                    val flagGap = 14f * d
+                    val textCx = w / 2f + (flagSpan + flagGap) * 0.38f
+                    val flagCx = textCx - txPaint.measureText(winLabel) * 0.5f - flagGap - flagSpan * 0.85f
                     val sc = 1f + 1.1f * (1f - easeOut(tin)); val al = easeOut(tin)
                     val ty = cy + ts * 0.34f
                     c.save(); c.scale(sc, sc, w / 2, cy)
+                    WoodUi.drawSaffronFlag(c, flagCx, cy + flagH * 0.44f, flagH, alpha = (al * 255).toInt(), wave = t)
                     val glitch = t in 0.3f..1.35f
                     if (glitch) {
                         val rg = java.util.Random((t * 24f).toLong() * 7919L)
                         val j = (6f + rg.nextFloat() * 10f) * d * (1f - (t - 0.3f) / 1.1f).coerceIn(0f, 1f)
-                        txPaint.color = 0xAA00E5FF.toInt(); c.drawText("WINNER !", w / 2 - j, ty, txPaint)
-                        txPaint.color = 0xAAFF2A55.toInt(); c.drawText("WINNER !", w / 2 + j, ty, txPaint)
+                        txPaint.color = 0xAA00E5FF.toInt(); c.drawText(winLabel, textCx - j, ty, txPaint)
+                        txPaint.color = 0xAAFF2A55.toInt(); c.drawText(winLabel, textCx + j, ty, txPaint)
                         for (k in 0 until 3) {
                             val sy = cy - bandH * 0.45f + rg.nextFloat() * bandH * 0.9f; val shh = bandH * (0.06f + 0.1f * rg.nextFloat()); val dx = (rg.nextFloat() - 0.5f) * 40f * d
-                            c.save(); c.clipRect(l, sy, r, sy + shh); c.translate(dx, 0f); txPaint.color = 0xFF1B1500.toInt(); c.drawText("WINNER !", w / 2, ty, txPaint); c.restore()
+                            c.save(); c.clipRect(l, sy, r, sy + shh); c.translate(dx, 0f); txPaint.color = 0xFF1B1500.toInt(); c.drawText(winLabel, textCx, ty, txPaint); c.restore()
                         }
                     }
                     txPaint.color = ((al * 255).toInt() shl 24) or 0x2A1F00
-                    c.drawText("WINNER !", w / 2, ty, txPaint)
+                    c.drawText(winLabel, textCx, ty, txPaint)
                     c.restore()
                 }
             }
@@ -693,6 +708,7 @@ class GameScreen(ctx: Context, map: MapData, sfx: SoundFx?, private val onExit: 
             val res = renderer.result
             if (res != null && !reported) { reported = true; post { onResult(res) } }
             if (res == null) reported = true
+            if (!defeatSoundStarted) { defeatSoundStarted = true; post { onDefeat() } }
             val vm = renderer.vibMs; if (vm > 0) { renderer.vibMs = 0; buzz(vm) }
             p.style = Paint.Style.FILL; p.typeface = Ui.FONT_BOLD; p.textAlign = Paint.Align.CENTER
             // match strip (alive / kills) stays visible

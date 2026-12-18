@@ -29,11 +29,11 @@ class GrassSystem(private val context: Context) {
             "plant_1.png", "plant_2.png", "plant_3.png", "plant_4.png"
         )
         private const val KIND_COUNT = 11 // 6 .gmb + grass_patch + 4 3D botanical plant clusters
-        private const val MAX_INST = 1800
+        private const val MAX_INST = 4096
         private const val CELL_SZ = 44f
         private const val GRID_N = 50
         private const val GRID_MIN = -1100f
-        private const val VIEW_DIST = 105f
+        private const val VIEW_DIST = 92f
 
         private const val VERT_SHADER = """#version 300 es
             layout(location = 0) in vec3 aPos;
@@ -66,6 +66,8 @@ class GrassSystem(private val context: Context) {
             in vec3 vNor;
             in vec2 vUv;
             uniform sampler2D uTex;
+            uniform sampler2D uTexShadow;
+            uniform float uHasShadow;
             uniform vec3 uCamPos;
             uniform float uMaxDist;
             uniform vec3 uFogColor;
@@ -79,10 +81,12 @@ class GrassSystem(private val context: Context) {
                 if (texel.a < 0.30) discard;
                 vec3 col = texel.rgb;
                 vec3 N = normalize(vNor);
-                vec3 L = normalize(vec3(-0.55, 0.72, 0.42));
+                vec3 L = normalize(vec3(-0.5652, 0.6935, 0.3596));
                 float ndl = abs(dot(N, L)) * 0.65 + 0.35;
                 float hemi = clamp(N.y * 0.35 + 0.65, 0.4, 1.0);
-                vec3 lit = col * (0.50 * hemi + 0.70 * ndl);
+                vec2 shUv = clamp((vWorld.xz - vec2(-1066.6667)) / 2133.3333, 0.001, 0.999);
+                float sunVis = (uHasShadow > 0.5) ? texture(uTexShadow, shUv).r : 1.0;
+                vec3 lit = col * (vec3(0.46, 0.52, 0.56) * hemi + vec3(0.86, 0.83, 0.72) * ndl * mix(0.22, 1.0, sunVis));
                 float fgT = clamp((dist - uFogNear) / max(uFogFar - uFogNear, 1.0), 0.0, 1.0);
                 float fg = 1.0 - exp(-pow(max(fgT * 1.65, 1e-4), 1.45));
                 outColor = vec4(mix(lit, uFogColor, clamp(fg, 0.0, 1.0)), 1.0);
@@ -113,70 +117,105 @@ class GrassSystem(private val context: Context) {
     private var uFogNear = 0
     private var uFogFar = 0
     private var uTex = 0
+    private var uTexShadow = 0
+    private var uHasShadow = 0
 
     fun scatter(map: MapData) {
         cells.clear()
         val td = map.td
         val buckets = HashMap<Int, Array<ArrayList<Float>>>()
         val rnd = Random(20260417L)
-        val step = 5.4f
+        val step = 8.4f
         val xMin = -TerrainData.HALF_EXTENT + 20f
         val xMax = TerrainData.HALF_EXTENT - 20f
+        val goldenAngle = 2.3999632f
 
         var gz = xMin
         while (gz <= xMax) {
             var gx = xMin
             while (gx <= xMax) {
-                val x = gx + (rnd.nextFloat() - 0.5f) * step * 0.9f
-                val z = gz + (rnd.nextFloat() - 0.5f) * step * 0.9f
+                val cx = gx + (rnd.nextFloat() - 0.5f) * step * 0.72f
+                val cz = gz + (rnd.nextFloat() - 0.5f) * step * 0.72f
 
-                val ti = ((x - TerrainData.X0) / TerrainData.CELL).toInt().coerceIn(0, TerrainData.GRID - 1)
-                val tk = ((z - TerrainData.X0) / TerrainData.CELL).toInt().coerceIn(0, TerrainData.GRID - 1)
-                val idx = tk * TerrainData.GRID + ti
+                val cti = ((cx - TerrainData.X0) / TerrainData.CELL).toInt().coerceIn(0, TerrainData.GRID - 1)
+                val ctk = ((cz - TerrainData.X0) / TerrainData.CELL).toInt().coerceIn(0, TerrainData.GRID - 1)
+                val cIdx = ctk * TerrainData.GRID + cti
 
-                if (td.ind[idx].toInt() != 0 && td.land[idx].toInt() != 0) {
-                    val (zW, _) = td.zoneAt(ti, tk)
-                    val isGrassy = zW[0] > 0.34f && zW[2] < 0.25f && zW[1] < 0.55f && zW[4] < 0.42f
-                    if (isGrassy && td.waterDepth(x, z) <= 0f && td.walkAt(x, z)) {
-                        val y = td.heightAt(x, z)
-                        if (y >= 0.4f && y <= 95f &&
-                            !map.nearRoad(x, z, 2.5f) &&
-                            !map.nearRiver(x, z, 2.8f) &&
-                            map.footY(x, z, y + 1.0f) <= y + 0.14f &&
-                            !map.boxBlocked(x, z, 0.85f, y - 0.2f, y + 2.2f)
-                        ) {
-                            val keepChance = if (zW[0] > 0.65f) 0.90f else 0.65f
-                            if (rnd.nextFloat() <= keepChance) {
-                                val roll = rnd.nextFloat()
-                                val kind = when {
-                                    roll < 0.26f -> 6                      // cutout grass_patch
-                                    roll < 0.48f -> 7 + rnd.nextInt(4)     // 3D botanical plant_1..4
-                                    roll < 0.60f -> 0                      // grass
-                                    roll < 0.72f -> 1                      // grass1
-                                    roll < 0.83f -> 2                      // biggrass
-                                    roll < 0.90f -> 3                      // biggathergrass
-                                    roll < 0.96f -> 4                      // flowergrass
-                                    else -> 5                              // bigflowergrass
-                                }
-                                val scale = when (kind) {
-                                    in 7..10 -> 0.85f + rnd.nextFloat() * 0.60f
-                                    6 -> 0.88f + rnd.nextFloat() * 0.58f
-                                    0, 1 -> 0.82f + rnd.nextFloat() * 0.48f
-                                    4 -> 0.78f + rnd.nextFloat() * 0.42f
-                                    else -> 0.74f + rnd.nextFloat() * 0.46f
-                                }
-                                val yaw = rnd.nextFloat() * (2f * PI.toFloat())
-                                val ci = ((x - GRID_MIN) / CELL_SZ).toInt().coerceIn(0, GRID_N - 1)
-                                val ck = ((z - GRID_MIN) / CELL_SZ).toInt().coerceIn(0, GRID_N - 1)
-                                val key = ck * GRID_N + ci
-                                val arr = buckets.getOrPut(key) { Array(KIND_COUNT) { ArrayList<Float>() } }
-                                val list = arr[kind]
-                                list.add(x)
-                                list.add(y - 0.05f)
-                                list.add(z)
-                                list.add(yaw)
-                                list.add(scale)
+                if (td.ind[cIdx].toInt() != 0 && td.land[cIdx].toInt() != 0) {
+                    val (czW, _) = td.zoneAt(cti, ctk)
+                    val isGreenCenter = czW[0] > 0.54f && czW[1] < 0.36f && czW[2] < 0.16f && czW[3] < 0.36f && czW[4] < 0.24f
+                    val centerChance = if (czW[0] > 0.72f) 0.92f else 0.78f
+                    if (isGreenCenter && rnd.nextFloat() <= centerChance &&
+                        td.waterDepth(cx, cz) <= 0f && td.walkAt(cx, cz) &&
+                        !map.nearRoad(cx, cz, 2.5f) &&
+                        !map.nearPath(cx, cz, 1.8f) &&
+                        !map.nearRiver(cx, cz, 3.0f)
+                    ) {
+                        val baseAngle = rnd.nextFloat() * (2f * PI.toFloat())
+                        // 20-patch group: 1 anchor patch + 19 clustered surrounding patches
+                        for (gIdx in 0 until 20) {
+                            val tx: Float
+                            val tz: Float
+                            if (gIdx == 0) {
+                                tx = cx
+                                tz = cz
+                            } else {
+                                val frac = gIdx / 19f
+                                val rad = 0.42f + kotlin.math.sqrt(frac) * 2.45f + (rnd.nextFloat() - 0.5f) * 0.28f
+                                val ang = baseAngle + gIdx * goldenAngle + (rnd.nextFloat() - 0.5f) * 0.30f
+                                tx = cx + cos(ang) * rad
+                                tz = cz + sin(ang) * rad
                             }
+
+                            val ti = ((tx - TerrainData.X0) / TerrainData.CELL).toInt().coerceIn(0, TerrainData.GRID - 1)
+                            val tk = ((tz - TerrainData.X0) / TerrainData.CELL).toInt().coerceIn(0, TerrainData.GRID - 1)
+                            val idx = tk * TerrainData.GRID + ti
+                            if (td.ind[idx].toInt() == 0 || td.land[idx].toInt() == 0) continue
+
+                            val (zW, _) = td.zoneAt(ti, tk)
+                            val isGreen = zW[0] > 0.52f && zW[1] < 0.38f && zW[2] < 0.16f && zW[3] < 0.38f && zW[4] < 0.24f
+                            if (!isGreen || td.waterDepth(tx, tz) > 0f || !td.walkAt(tx, tz)) continue
+
+                            val y = td.heightAt(tx, tz)
+                            if (y < 0.4f || y > 38f) continue
+
+                            // Exclude roads, footpaths/lanes, rivers, steep cliffs, and building/monument colliders
+                            if (map.nearRoad(tx, tz, 2.8f) ||
+                                map.nearPath(tx, tz, 2.0f) ||
+                                map.nearRiver(tx, tz, 3.2f) ||
+                                map.footY(tx, tz, y + 1.0f) > y + 0.12f ||
+                                map.boxBlocked(tx, tz, 0.85f, y - 0.2f, y + 2.2f)
+                            ) continue
+
+                            val roll = rnd.nextFloat()
+                            val kind = when {
+                                roll < 0.36f -> 6                      // lush cutout grass_patch
+                                roll < 0.54f -> 0                      // grass
+                                roll < 0.69f -> 1                      // grass1
+                                roll < 0.80f -> 2                      // biggrass
+                                roll < 0.87f -> 3                      // biggathergrass
+                                roll < 0.96f -> 7 + rnd.nextInt(4)     // 3D botanical plant_1..4
+                                roll < 0.985f -> 4                     // flowergrass
+                                else -> 5                              // bigflowergrass
+                            }
+                            val scale = when (kind) {
+                                in 7..10 -> 0.82f + rnd.nextFloat() * 0.52f
+                                6 -> 0.86f + rnd.nextFloat() * 0.54f
+                                0, 1 -> 0.82f + rnd.nextFloat() * 0.48f
+                                4 -> 0.74f + rnd.nextFloat() * 0.38f
+                                else -> 0.76f + rnd.nextFloat() * 0.44f
+                            }
+                            val yaw = rnd.nextFloat() * (2f * PI.toFloat())
+                            val ci = ((tx - GRID_MIN) / CELL_SZ).toInt().coerceIn(0, GRID_N - 1)
+                            val ck = ((tz - GRID_MIN) / CELL_SZ).toInt().coerceIn(0, GRID_N - 1)
+                            val key = ck * GRID_N + ci
+                            val arr = buckets.getOrPut(key) { Array(KIND_COUNT) { ArrayList<Float>() } }
+                            val list = arr[kind]
+                            list.add(tx)
+                            list.add(y - 0.05f)
+                            list.add(tz)
+                            list.add(yaw)
+                            list.add(scale)
                         }
                     }
                 }
@@ -205,6 +244,8 @@ class GrassSystem(private val context: Context) {
         uFogNear = GLES30.glGetUniformLocation(prog, "uFogNear")
         uFogFar = GLES30.glGetUniformLocation(prog, "uFogFar")
         uTex = GLES30.glGetUniformLocation(prog, "uTex")
+        uTexShadow = GLES30.glGetUniformLocation(prog, "uTexShadow")
+        uHasShadow = GLES30.glGetUniformLocation(prog, "uHasShadow")
 
         for (k in NAMES.indices) {
             meshes[k] = loadMesh(NAMES[k])
@@ -348,7 +389,7 @@ class GrassSystem(private val context: Context) {
             GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, idxShorts.size * 2, ib, GLES30.GL_STATIC_DRAW)
 
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instVbo)
-            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, 4 * 5 * 512, null, GLES30.GL_DYNAMIC_DRAW)
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, 4 * 5 * MAX_INST, null, GLES30.GL_DYNAMIC_DRAW)
             GLES30.glEnableVertexAttribArray(3); GLES30.glVertexAttribPointer(3, 4, GLES30.GL_FLOAT, false, 20, 0)
             GLES30.glVertexAttribDivisor(3, 1)
             GLES30.glEnableVertexAttribArray(4); GLES30.glVertexAttribPointer(4, 1, GLES30.GL_FLOAT, false, 20, 16)
@@ -378,7 +419,7 @@ class GrassSystem(private val context: Context) {
     private val scratch = Array(KIND_COUNT) { FloatArray(MAX_INST * 5) }
     private var uploadBuf = ByteBuffer.allocateDirect(MAX_INST * 5 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
 
-    fun draw(mvp: FloatArray, ex: Float, ey: Float, ez: Float, time: Float, fogK: Float) {
+    fun draw(mvp: FloatArray, ex: Float, ey: Float, ez: Float, time: Float, fogK: Float, shadowTexId: Int = 0) {
         if (cells.isEmpty() || prog == 0) return
         // Skip grass when flying very high in plane/parachute for extra clarity & speed
         if (fogK > 1.8f) return
@@ -430,6 +471,14 @@ class GrassSystem(private val context: Context) {
         GLES30.glUniform1f(uFogNear, 420f * fogK)
         GLES30.glUniform1f(uFogFar, 2350f * fogK)
         GLES30.glUniform1i(uTex, 0)
+        if (shadowTexId != 0 && uTexShadow >= 0) {
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowTexId)
+            GLES30.glUniform1i(uTexShadow, 1)
+            GLES30.glUniform1f(uHasShadow, 1f)
+        } else {
+            GLES30.glUniform1f(uHasShadow, 0f)
+        }
 
         for (k in 0 until KIND_COUNT) {
             val cnt = counts[k]

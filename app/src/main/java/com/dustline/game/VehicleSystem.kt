@@ -44,17 +44,17 @@ class VehicleSystem(private val ctx: Context) {
     ) {
         CAR(
             "car", "CAR", "models/vehicles/car.vmb", "models/vehicles/car.jpg",
-            maxSpeed = 32f, accel = 18.5f, reverseMax = 11f, turnRate = 2.25f,
+            maxSpeed = 24f, accel = 13.88f, reverseMax = 8.25f, turnRate = 2.25f,
             hpMax = 900f, radius = 1.45f, halfLen = 2.0f, halfW = 0.85f, camDist = 6.2f, camH = 2.3f
         ),
         JEEP(
             "jeep", "JEEP", "models/vehicles/jeep.vmb", null,
-            maxSpeed = 28f, accel = 16.0f, reverseMax = 10f, turnRate = 2.00f,
+            maxSpeed = 21f, accel = 12.0f, reverseMax = 7.5f, turnRate = 2.00f,
             hpMax = 1300f, radius = 1.55f, halfLen = 2.05f, halfW = 0.92f, camDist = 6.6f, camH = 2.6f
         ),
         MOTO(
             "moto", "BIKE", "models/vehicles/moto.vmb", "models/vehicles/moto.jpg",
-            maxSpeed = 36f, accel = 23.0f, reverseMax = 8f, turnRate = 2.85f,
+            maxSpeed = 27f, accel = 17.25f, reverseMax = 6f, turnRate = 2.85f,
             hpMax = 550f, radius = 0.90f, halfLen = 1.15f, halfW = 0.42f, camDist = 4.9f, camH = 1.9f
         )
     }
@@ -355,7 +355,7 @@ class VehicleSystem(private val ctx: Context) {
             }
 
             // Bot roadkill check when moving fast
-            if (abs(v.speed) >= 8.5f) {
+            if (abs(v.speed) >= 6.4f) {
                 val hitR = v.type.radius + 0.58f
                 val hitR2 = hitR * hitR
                 for (b in bots) {
