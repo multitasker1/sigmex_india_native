@@ -154,6 +154,16 @@ class CharModel(ctx: Context, val id: String) {
 
     private var footLSubtree = IntArray(0)
     private var footRSubtree = IntArray(0)
+    private var footDetachedL = false
+    private var footDetachedR = false
+    private var hipsSubtree = IntArray(0)
+    private var torsoSubtree = IntArray(0)
+    private var chestSubtree = IntArray(0)
+    private var headSubtree = IntArray(0)
+    private var legLUpperSubtree = IntArray(0)
+    private var legLLowerSubtree = IntArray(0)
+    private var legRUpperSubtree = IntArray(0)
+    private var legRLowerSubtree = IntArray(0)
     private var armLUpperSubtree = IntArray(0)
     private var armLLowerSubtree = IntArray(0)
     private var armRUpperSubtree = IntArray(0)
@@ -377,8 +387,27 @@ class CharModel(ctx: Context, val id: String) {
             }
             return set.toIntArray()
         }
+        fun isDescendant(node: Int, ancestor: Int): Boolean {
+            if (node < 0 || ancestor < 0) return false
+            var cur = nodeParent[node]
+            while (cur >= 0) {
+                if (cur == ancestor) return true
+                cur = nodeParent[cur]
+            }
+            return false
+        }
         footLSubtree = collectSubtree(footLIdx, ptLIdx)
         footRSubtree = collectSubtree(footRIdx, ptRIdx)
+        footDetachedL = footLIdx >= 0 && lowerLegLIdx >= 0 && !isDescendant(footLIdx, lowerLegLIdx)
+        footDetachedR = footRIdx >= 0 && lowerLegRIdx >= 0 && !isDescendant(footRIdx, lowerLegRIdx)
+        hipsSubtree = collectSubtree(if (hipsNodeIdx >= 0) hipsNodeIdx else bodyNodeIdx)
+        torsoSubtree = collectSubtree(torsoNodeIdx)
+        chestSubtree = collectSubtree(chestNodeIdx)
+        headSubtree = collectSubtree(headNodeIdx)
+        legLUpperSubtree = collectSubtree(upperLegLIdx)
+        legLLowerSubtree = collectSubtree(lowerLegLIdx)
+        legRUpperSubtree = collectSubtree(upperLegRIdx)
+        legRLowerSubtree = collectSubtree(lowerLegRIdx)
         armLUpperSubtree = collectSubtree(upperArmLIdx)
         armLLowerSubtree = collectSubtree(lowerArmLIdx)
         armRUpperSubtree = collectSubtree(upperArmRIdx)
@@ -672,15 +701,22 @@ class CharModel(ctx: Context, val id: String) {
                 clipTime = 0f
             }
         }
+        val isCmRig = rootNodeIdx in baseS.indices &&
+            (baseS[rootNodeIdx][0] < 0.1f || baseS[rootNodeIdx][1] < 0.1f || baseS[rootNodeIdx][2] < 0.1f)
+        val useWorldSpaceRig = isCmRig || bodyNodeIdx < 0
+
         val chosen = when (clipName) {
             "Run_Shoot" -> clips["Run_Shoot"] ?: clips["Run"] ?: clips["Walk"]
             "Run" -> clips["Run"] ?: clips["Walk"]
             "Walk" -> clips["Walk"] ?: clips["Run"]
             else -> clips[clipName] ?: clips["Idle"]
         }
-        if (chosen != null) {
-            sampleClip(chosen, clipTime)
-        } else {
+        val playClip = if (useWorldSpaceRig && (p.mode == CharPose.DIVE || p.mode == CharPose.CHUTE || p.mode == CharPose.AIR || pr > 0.5f)) {
+            null
+        } else chosen
+        if (playClip != null) {
+            sampleClip(playClip, clipTime)
+        } else if (!useWorldSpaceRig) {
             CharacterAnimationLibrary.applyProceduralJointPose(
                 p, curR, ::mulQuat,
                 hipsNodeIdx, torsoNodeIdx, chestNodeIdx, headNodeIdx,
@@ -690,7 +726,8 @@ class CharModel(ctx: Context, val id: String) {
             )
         }
 
-        val needFootSync = (p.mode == CharPose.CHUTE || p.mode == CharPose.AIR || p.jumpW > 0.01f || cw > 0.01f || pr > 0.01f)
+        val needFootSync = (footDetachedL || footDetachedR) &&
+            (p.mode == CharPose.CHUTE || p.mode == CharPose.AIR || p.jumpW > 0.01f || cw > 0.01f || pr > 0.01f)
         if (needFootSync) {
             computeWorldMats(0f)
             val lIdx = if (lowerLegLEndIdx >= 0) lowerLegLEndIdx else lowerLegLIdx
@@ -707,62 +744,53 @@ class CharModel(ctx: Context, val id: String) {
             }
         }
 
-        // Procedural overlays for skydiving, parachute hang, prone/swim, crouch, and aiming
-        if (p.mode == CharPose.DIVE) {
-            if (bodyNodeIdx >= 0) { mulQuat(curR[bodyNodeIdx], 1f, 0f, 0f, 1.35f) }
-        } else if (p.mode == CharPose.CHUTE) {
-            if (lowerLegLIdx >= 0) mulQuat(curR[lowerLegLIdx], 1f, 0f, 0f, 0.35f)
-            if (lowerLegRIdx >= 0) mulQuat(curR[lowerLegRIdx], 1f, 0f, 0f, 0.25f)
-        } else if (p.mode == CharPose.AIR) {
-            if (torsoNodeIdx >= 0) mulQuat(curR[torsoNodeIdx], 0f, 1f, 0f, -p.exTw)
-            if (upperLegLIdx >= 0) mulQuat(curR[upperLegLIdx], 1f, 0f, 0f, -p.exLegLx * 0.6f)
-            if (upperLegRIdx >= 0) mulQuat(curR[upperLegRIdx], 1f, 0f, 0f, -p.exLegRx * 0.6f)
-        }
+        val jDrop = if (p.jumpW > 0.01f) 0.14f * p.jumpDrop else 0f
+        val cDrop = if (cw > 0.01f) 0.38f * cw else 0f
+        val rootDrop = if (pr > 0.01f) 0.72f * pr else max(jDrop, cDrop)
 
-        // Jump legs/lean cue
-        var jDrop = 0f
-        if (p.jumpW > 0.01f) {
-            if (upperLegLIdx >= 0) mulQuat(curR[upperLegLIdx], 1f, 0f, 0f, -0.45f * p.jumpW)
-            if (lowerLegLIdx >= 0) mulQuat(curR[lowerLegLIdx], 1f, 0f, 0f, 0.85f * p.jumpW)
-            if (upperLegRIdx >= 0) mulQuat(curR[upperLegRIdx], 1f, 0f, 0f, -0.25f * p.jumpW)
-            if (lowerLegRIdx >= 0) mulQuat(curR[lowerLegRIdx], 1f, 0f, 0f, 0.65f * p.jumpW)
-            jDrop = 0.14f * p.jumpDrop
-        }
-
-        // Crouch tuck
-        var cDrop = 0f
-        if (cw > 0.01f) {
-            cDrop = 0.38f * cw
-            if (upperLegLIdx >= 0) mulQuat(curR[upperLegLIdx], 1f, 0f, 0f, -0.95f * cw)
-            if (lowerLegLIdx >= 0) mulQuat(curR[lowerLegLIdx], 1f, 0f, 0f, 1.45f * cw)
-            if (upperLegRIdx >= 0) mulQuat(curR[upperLegRIdx], 1f, 0f, 0f, -0.85f * cw)
-            if (lowerLegRIdx >= 0) mulQuat(curR[lowerLegRIdx], 1f, 0f, 0f, 1.35f * cw)
-            if (torsoNodeIdx >= 0) mulQuat(curR[torsoNodeIdx], 1f, 0f, 0f, 0.25f * cw)
-        }
-
-        // Prone & Swim
-        var rootDrop = max(jDrop, cDrop)
-        if (pr > 0.01f) {
-            rootDrop = 0.72f * pr
-            val bodyTilt = (1.42f * (1f - su) - 1.42f * su) * pr
-            if (bodyNodeIdx >= 0) mulQuat(curR[bodyNodeIdx], 1f, 0f, 0f, bodyTilt)
-            if (headNodeIdx >= 0) mulQuat(curR[headNodeIdx], 1f, 0f, 0f, (-1.1f * (1f - su) + 0.55f * su) * pr)
-            if (p.swim > 0.01f) {
-                val ph = p.walk
-                if (upperArmLIdx >= 0) mulQuat(curR[upperArmLIdx], 1f, 0f, 0f, -1.6f * sin(ph) * p.swim)
-                if (upperArmRIdx >= 0) mulQuat(curR[upperArmRIdx], 1f, 0f, 0f, 1.6f * sin(ph) * p.swim)
-                if (upperLegLIdx >= 0) mulQuat(curR[upperLegLIdx], 1f, 0f, 0f, 0.4f * sin(ph * 2f) * p.swim)
-                if (upperLegRIdx >= 0) mulQuat(curR[upperLegRIdx], 1f, 0f, 0f, -0.4f * sin(ph * 2f) * p.swim)
+        if (!useWorldSpaceRig) {
+            // Legacy Quaternius local-bone overlays
+            if (p.mode == CharPose.DIVE && bodyNodeIdx >= 0) mulQuat(curR[bodyNodeIdx], 1f, 0f, 0f, 1.35f)
+            else if (p.mode == CharPose.CHUTE) {
+                if (lowerLegLIdx >= 0) mulQuat(curR[lowerLegLIdx], 1f, 0f, 0f, 0.35f)
+                if (lowerLegRIdx >= 0) mulQuat(curR[lowerLegRIdx], 1f, 0f, 0f, 0.25f)
+            } else if (p.mode == CharPose.AIR) {
+                if (torsoNodeIdx >= 0) mulQuat(curR[torsoNodeIdx], 0f, 1f, 0f, -p.exTw)
+                if (upperLegLIdx >= 0) mulQuat(curR[upperLegLIdx], 1f, 0f, 0f, -p.exLegLx * 0.6f)
+                if (upperLegRIdx >= 0) mulQuat(curR[upperLegRIdx], 1f, 0f, 0f, -p.exLegRx * 0.6f)
             }
-        }
-
-        // Aim pitch & head look
-        if (p.mode == CharPose.RIFLE && p.aimPitch != 0f) {
-            if (chestNodeIdx >= 0) mulQuat(curR[chestNodeIdx], 1f, 0f, 0f, -p.aimPitch * 0.45f)
-        }
-        if (headNodeIdx >= 0 && (p.headYaw != 0f || p.headPitch != 0f)) {
-            mulQuat(curR[headNodeIdx], 0f, 1f, 0f, p.headYaw * 0.7f)
-            mulQuat(curR[headNodeIdx], 1f, 0f, 0f, -p.headPitch * 0.5f)
+            if (p.jumpW > 0.01f) {
+                if (upperLegLIdx >= 0) mulQuat(curR[upperLegLIdx], 1f, 0f, 0f, -0.45f * p.jumpW)
+                if (lowerLegLIdx >= 0) mulQuat(curR[lowerLegLIdx], 1f, 0f, 0f, 0.85f * p.jumpW)
+                if (upperLegRIdx >= 0) mulQuat(curR[upperLegRIdx], 1f, 0f, 0f, -0.25f * p.jumpW)
+                if (lowerLegRIdx >= 0) mulQuat(curR[lowerLegRIdx], 1f, 0f, 0f, 0.65f * p.jumpW)
+            }
+            if (cw > 0.01f) {
+                if (upperLegLIdx >= 0) mulQuat(curR[upperLegLIdx], 1f, 0f, 0f, -0.95f * cw)
+                if (lowerLegLIdx >= 0) mulQuat(curR[lowerLegLIdx], 1f, 0f, 0f, 1.45f * cw)
+                if (upperLegRIdx >= 0) mulQuat(curR[upperLegRIdx], 1f, 0f, 0f, -0.85f * cw)
+                if (lowerLegRIdx >= 0) mulQuat(curR[lowerLegRIdx], 1f, 0f, 0f, 1.35f * cw)
+                if (torsoNodeIdx >= 0) mulQuat(curR[torsoNodeIdx], 1f, 0f, 0f, 0.25f * cw)
+            }
+            if (pr > 0.01f) {
+                val bodyTilt = (1.42f * (1f - su) - 1.42f * su) * pr
+                if (bodyNodeIdx >= 0) mulQuat(curR[bodyNodeIdx], 1f, 0f, 0f, bodyTilt)
+                if (headNodeIdx >= 0) mulQuat(curR[headNodeIdx], 1f, 0f, 0f, (-1.1f * (1f - su) + 0.55f * su) * pr)
+                if (p.swim > 0.01f) {
+                    val ph = p.walk
+                    if (upperArmLIdx >= 0) mulQuat(curR[upperArmLIdx], 1f, 0f, 0f, -1.6f * sin(ph) * p.swim)
+                    if (upperArmRIdx >= 0) mulQuat(curR[upperArmRIdx], 1f, 0f, 0f, 1.6f * sin(ph) * p.swim)
+                    if (upperLegLIdx >= 0) mulQuat(curR[upperLegLIdx], 1f, 0f, 0f, 0.4f * sin(ph * 2f) * p.swim)
+                    if (upperLegRIdx >= 0) mulQuat(curR[upperLegRIdx], 1f, 0f, 0f, -0.4f * sin(ph * 2f) * p.swim)
+                }
+            }
+            if (p.mode == CharPose.RIFLE && p.aimPitch != 0f && chestNodeIdx >= 0) {
+                mulQuat(curR[chestNodeIdx], 1f, 0f, 0f, -p.aimPitch * 0.45f)
+            }
+            if (headNodeIdx >= 0 && (p.headYaw != 0f || p.headPitch != 0f)) {
+                mulQuat(curR[headNodeIdx], 0f, 1f, 0f, p.headYaw * 0.7f)
+                mulQuat(curR[headNodeIdx], 1f, 0f, 0f, -p.headPitch * 0.5f)
+            }
         }
 
         p.outDrop = rootDrop
@@ -770,11 +798,114 @@ class CharModel(ctx: Context, val id: String) {
 
         computeWorldMats(rootDrop)
 
-        // Sync IK Foot.L / PT.L / Foot.R / PT.R with animated LowerLeg ends so boots never stretch on Jump/Crouch/Chute/Prone
+        // Character-world-space overlays for ALL Mixamo rigs (+X=right, +Y=up, -Z=forward).
+        // Guarantees anatomically accurate Idle, Crouch/Sit, Sit Run, Prone/Lie Down, Crawl,
+        // Swim, Jump, Dive, Parachute Swing, Boxing, Aim & Run Fire regardless of bone local axes!
+        if (useWorldSpaceRig) {
+            fun rotWorld(sub: IntArray, pivotIdx: Int, ax: Float, ay: Float, az: Float, rad: Float) {
+                if (pivotIdx < 0 || sub.isEmpty() || kotlin.math.abs(rad) < 1e-4f) return
+                val pm = worldMats[pivotIdx]
+                rotateSubtreeAxisAngle(sub, pm[12], pm[13], pm[14], ax, ay, az, rad)
+            }
+
+            // 1. Whole-body tilt (Skydive / Prone / Supine / Swim)
+            val wholeBodyIdx = if (hipsNodeIdx >= 0) hipsNodeIdx else bodyNodeIdx
+            if (p.mode == CharPose.DIVE) {
+                rotWorld(hipsSubtree, wholeBodyIdx, 1f, 0f, 0f, -1.32f)
+                rotWorld(headSubtree, headNodeIdx, 1f, 0f, 0f, 0.95f)
+                rotWorld(legLLowerSubtree, lowerLegLIdx, 1f, 0f, 0f, -0.35f)
+                rotWorld(legRLowerSubtree, lowerLegRIdx, 1f, 0f, 0f, -0.28f)
+            } else if (pr > 0.01f) {
+                val bodyPitch = (-1.42f * (1f - su) + 1.42f * su) * pr
+                rotWorld(hipsSubtree, wholeBodyIdx, 1f, 0f, 0f, bodyPitch)
+                rotWorld(headSubtree, headNodeIdx, 1f, 0f, 0f, (1.10f * (1f - su) - 0.55f * su) * pr)
+                if (p.swim > 0.01f) {
+                    val ph = p.walk
+                    val kick = 0.36f * p.swim
+                    rotWorld(legLUpperSubtree, upperLegLIdx, 1f, 0f, 0f, sin(ph * 2f) * kick)
+                    rotWorld(legRUpperSubtree, upperLegRIdx, 1f, 0f, 0f, -sin(ph * 2f) * kick)
+                    rotWorld(legLLowerSubtree, lowerLegLIdx, 1f, 0f, 0f, -0.22f * p.swim)
+                    rotWorld(legRLowerSubtree, lowerLegRIdx, 1f, 0f, 0f, -0.22f * p.swim)
+                } else if (moving) {
+                    // Lie down run / crawl alternating leg drive
+                    val crawl = 0.42f * pr
+                    rotWorld(legLUpperSubtree, upperLegLIdx, 1f, 0f, 0f, sin(p.walk) * crawl)
+                    rotWorld(legLLowerSubtree, lowerLegLIdx, 1f, 0f, 0f, -max(0f, sin(p.walk)) * 0.65f * pr)
+                    rotWorld(legRUpperSubtree, upperLegRIdx, 1f, 0f, 0f, -sin(p.walk) * crawl)
+                    rotWorld(legRLowerSubtree, lowerLegRIdx, 1f, 0f, 0f, -max(0f, -sin(p.walk)) * 0.65f * pr)
+                }
+            } else {
+                // 2. Upright Idle subtle breathing & sway
+                if (!moving && p.mode != CharPose.CHUTE && p.mode != CharPose.AIR) {
+                    val breath = sin(p.time * 2.1f) * 0.025f
+                    rotWorld(torsoSubtree, torsoNodeIdx, 1f, 0f, 0f, -breath)
+                    rotWorld(chestSubtree, chestNodeIdx, 1f, 0f, 0f, breath * 0.7f)
+                    rotWorld(headSubtree, headNodeIdx, 0f, 1f, 0f, sin(p.time * 0.85f) * 0.03f)
+                }
+
+                // 3. Parachute Swing (hanging knees + subtle body sway)
+                if (p.mode == CharPose.CHUTE) {
+                    val sway = sin(p.time * 1.9f) * 0.08f
+                    rotWorld(hipsSubtree, wholeBodyIdx, 0f, 0f, 1f, sway)
+                    rotWorld(legLUpperSubtree, upperLegLIdx, 1f, 0f, 0f, 0.36f)
+                    rotWorld(legLLowerSubtree, lowerLegLIdx, 1f, 0f, 0f, -0.58f)
+                    rotWorld(legRUpperSubtree, upperLegRIdx, 1f, 0f, 0f, 0.24f)
+                    rotWorld(legRLowerSubtree, lowerLegRIdx, 1f, 0f, 0f, -0.44f)
+                } else if (p.mode == CharPose.AIR) {
+                    rotWorld(torsoSubtree, torsoNodeIdx, 0f, 1f, 0f, -p.exTw)
+                    rotWorld(legLUpperSubtree, upperLegLIdx, 1f, 0f, 0f, p.exLegLx * 0.6f + 0.25f)
+                    rotWorld(legLLowerSubtree, lowerLegLIdx, 1f, 0f, 0f, -0.42f)
+                    rotWorld(legRUpperSubtree, upperLegRIdx, 1f, 0f, 0f, p.exLegRx * 0.6f + 0.25f)
+                    rotWorld(legRLowerSubtree, lowerLegRIdx, 1f, 0f, 0f, -0.42f)
+                }
+
+                // 4. Jump athletic knee tuck
+                if (p.jumpW > 0.01f) {
+                    val jw = p.jumpW
+                    rotWorld(torsoSubtree, torsoNodeIdx, 1f, 0f, 0f, -0.14f * jw)
+                    rotWorld(legLUpperSubtree, upperLegLIdx, 1f, 0f, 0f, 0.50f * jw)
+                    rotWorld(legLLowerSubtree, lowerLegLIdx, 1f, 0f, 0f, -0.88f * jw)
+                    rotWorld(legRUpperSubtree, upperLegRIdx, 1f, 0f, 0f, 0.32f * jw)
+                    rotWorld(legRLowerSubtree, lowerLegRIdx, 1f, 0f, 0f, -0.70f * jw)
+                }
+
+                // 5. Sit / Crouch & Sit Run (crouch-walk)
+                if (cw > 0.01f) {
+                    val damp = if (moving) 0.72f else 1.0f
+                    rotWorld(torsoSubtree, torsoNodeIdx, 1f, 0f, 0f, -0.26f * cw)
+                    rotWorld(headSubtree, headNodeIdx, 1f, 0f, 0f, 0.18f * cw)
+                    rotWorld(legLUpperSubtree, upperLegLIdx, 1f, 0f, 0f, 0.96f * cw * damp)
+                    rotWorld(legLLowerSubtree, lowerLegLIdx, 1f, 0f, 0f, -1.46f * cw * damp)
+                    rotWorld(legRUpperSubtree, upperLegRIdx, 1f, 0f, 0f, 0.86f * cw * damp)
+                    rotWorld(legRLowerSubtree, lowerLegRIdx, 1f, 0f, 0f, -1.36f * cw * damp)
+                }
+
+                // 6. Boxing stance twist
+                if (p.mode == CharPose.BOX) {
+                    val twist = if (p.punchU >= 0f) {
+                        val env = BoxAnim.envelope(p.punchKind, p.punchU)
+                        BoxAnim.STANCE_TWIST * (1f - env) + BoxAnim.TWIST[p.punchKind.coerceIn(0, 3)] * env
+                    } else BoxAnim.STANCE_TWIST
+                    rotWorld(torsoSubtree, torsoNodeIdx, 0f, 1f, 0f, twist)
+                    rotWorld(chestSubtree, chestNodeIdx, 1f, 0f, 0f, -0.10f)
+                }
+            }
+
+            // 7. Aim pitch & head look
+            if (p.mode == CharPose.RIFLE && p.aimPitch != 0f) {
+                rotWorld(chestSubtree, chestNodeIdx, 1f, 0f, 0f, p.aimPitch * 0.45f)
+            }
+            if (p.headYaw != 0f || p.headPitch != 0f) {
+                rotWorld(headSubtree, headNodeIdx, 0f, 1f, 0f, p.headYaw * 0.7f)
+                rotWorld(headSubtree, headNodeIdx, 1f, 0f, 0f, p.headPitch * 0.5f)
+            }
+        }
+
+        // Sync IK Foot.L / PT.L / Foot.R / PT.R ONLY on detached Quaternius IK rigs
         if (needFootSync) {
             val lIdx = if (lowerLegLEndIdx >= 0) lowerLegLEndIdx else lowerLegLIdx
             val rIdx = if (lowerLegREndIdx >= 0) lowerLegREndIdx else lowerLegRIdx
-            if (lIdx >= 0 && footLSubtree.isNotEmpty()) {
+            if (footDetachedL && lIdx >= 0 && footLSubtree.isNotEmpty()) {
                 val dlx = (worldMats[lIdx][12] - worldMats[rootNodeIdx][12]) - clipAnkleL[0]
                 val dly = (worldMats[lIdx][13] - worldMats[rootNodeIdx][13]) - clipAnkleL[1]
                 val dlz = (worldMats[lIdx][14] - worldMats[rootNodeIdx][14]) - clipAnkleL[2]
@@ -784,7 +915,7 @@ class CharModel(ctx: Context, val id: String) {
                     worldMats[ni][14] += dlz
                 }
             }
-            if (rIdx >= 0 && footRSubtree.isNotEmpty()) {
+            if (footDetachedR && rIdx >= 0 && footRSubtree.isNotEmpty()) {
                 val drx = (worldMats[rIdx][12] - worldMats[rootNodeIdx][12]) - clipAnkleR[0]
                 val dry = (worldMats[rIdx][13] - worldMats[rootNodeIdx][13]) - clipAnkleR[1]
                 val drz = (worldMats[rIdx][14] - worldMats[rootNodeIdx][14]) - clipAnkleR[2]
@@ -796,7 +927,7 @@ class CharModel(ctx: Context, val id: String) {
             }
         }
 
-        // Exact 2-bone analytical arm IK in character space for skydiving/parachute/rifle gripping
+        // Exact 2-bone analytical arm IK in character space for skydiving, parachute swing, swim, crawl, boxing, and rifle gripping
         if (p.mode == CharPose.CHUTE) {
             val cy = if (chestNodeIdx >= 0) worldMats[chestNodeIdx][13] else 1.34f - rootDrop
             val cz = if (chestNodeIdx >= 0) worldMats[chestNodeIdx][14] else 0f
@@ -812,6 +943,43 @@ class CharModel(ctx: Context, val id: String) {
             val cz = if (chestNodeIdx >= 0) worldMats[chestNodeIdx][14] else 0f
             aimArmIK(upperArmLIdx, lowerArmLIdx, wristLIdx, armLUpperSubtree, armLLowerSubtree, -0.42f, cy + 0.05f, cz - 0.10f, -0.45f, cy - 0.20f, cz + 0.20f)
             aimArmIK(upperArmRIdx, lowerArmRIdx, wristRIdx, armRUpperSubtree, armRLowerSubtree, 0.42f, cy + 0.05f, cz - 0.10f, 0.45f, cy - 0.20f, cz + 0.20f)
+        } else if (useWorldSpaceRig && p.swim > 0.01f) {
+            val ch = if (chestNodeIdx >= 0) worldMats[chestNodeIdx] else null
+            val bx = ch?.get(12) ?: 0f; val by = ch?.get(13) ?: 0.55f; val bz = ch?.get(14) ?: -0.35f
+            val ph = p.walk
+            aimArmIK(upperArmLIdx, lowerArmLIdx, wristLIdx, armLUpperSubtree, armLLowerSubtree,
+                bx - 0.28f, by + 0.10f + sin(ph) * 0.16f, bz - 0.22f - cos(ph) * 0.34f, bx - 0.48f, by + 0.22f, bz)
+            aimArmIK(upperArmRIdx, lowerArmRIdx, wristRIdx, armRUpperSubtree, armRLowerSubtree,
+                bx + 0.28f, by + 0.10f - sin(ph) * 0.16f, bz - 0.22f + cos(ph) * 0.34f, bx + 0.48f, by + 0.22f, bz)
+        } else if (useWorldSpaceRig && pr > 0.01f && p.mode != CharPose.RIFLE) {
+            val ch = if (chestNodeIdx >= 0) worldMats[chestNodeIdx] else null
+            val bx = ch?.get(12) ?: 0f; val by = ch?.get(13) ?: 0.35f; val bz = ch?.get(14) ?: -0.35f
+            val ph = if (moving) p.walk else 0f
+            val reachL = if (moving) 0.18f * sin(ph) else 0f
+            val reachR = -reachL
+            aimArmIK(upperArmLIdx, lowerArmLIdx, wristLIdx, armLUpperSubtree, armLLowerSubtree,
+                bx - 0.22f, by - 0.04f, bz - 0.34f - reachL, bx - 0.46f, by + 0.10f, bz - 0.10f)
+            aimArmIK(upperArmRIdx, lowerArmRIdx, wristRIdx, armRUpperSubtree, armRLowerSubtree,
+                bx + 0.22f, by - 0.04f, bz - 0.34f - reachR, bx + 0.46f, by + 0.10f, bz - 0.10f)
+        } else if (p.mode == CharPose.BOX && useWorldSpaceRig) {
+            val ch = if (chestNodeIdx >= 0) worldMats[chestNodeIdx] else null
+            val bx = ch?.get(12) ?: 0f
+            val by = ch?.get(13) ?: (1.30f - rootDrop)
+            val bz = ch?.get(14) ?: 0f
+            val bob = if (moving) sin(p.walk * 2f) * 0.03f else sin(p.time * 3.4f) * 0.018f
+            val punchEnv = if (p.punchU >= 0f) BoxAnim.envelope(p.punchKind, p.punchU) else 0f
+            val leftPunch = p.punchU >= 0f && BoxAnim.leftArm(p.punchKind)
+            val rightPunch = p.punchU >= 0f && !BoxAnim.leftArm(p.punchKind)
+            val hookSide = if (p.punchKind == BoxAnim.HOOK) 0.16f else 0f
+            val upperLift = if (p.punchKind == BoxAnim.UPPER) 0.20f else 0f
+            val lExt = if (leftPunch) punchEnv else 0f
+            val rExt = if (rightPunch) punchEnv else 0f
+            aimArmIK(upperArmLIdx, lowerArmLIdx, wristLIdx, armLUpperSubtree, armLLowerSubtree,
+                bx - 0.14f + hookSide * lExt, by + 0.16f + bob + upperLift * lExt, bz - 0.26f - 0.40f * lExt,
+                bx - 0.38f, by - 0.16f, bz - 0.05f)
+            aimArmIK(upperArmRIdx, lowerArmRIdx, wristRIdx, armRUpperSubtree, armRLowerSubtree,
+                bx + 0.14f - hookSide * rExt, by + 0.16f + bob + upperLift * rExt, bz - 0.26f - 0.40f * rExt,
+                bx + 0.38f, by - 0.16f, bz - 0.05f)
         }
 
         // Update gunFrame and place BOTH hands cleanly on grip + handguard when carrying a weapon
@@ -952,6 +1120,34 @@ class CharModel(ctx: Context, val id: String) {
         val r10 = 2f * (xy + wz);      val r11 = 1f - 2f * (xx + zz); val r12 = 2f * (yz - wx)
         val r20 = 2f * (xz - wy);      val r21 = 2f * (yz + wx);      val r22 = 1f - 2f * (xx + yy)
 
+        for (ni in sub) {
+            val m = worldMats[ni]
+            for (c in 0..2) {
+                val o = c * 4
+                val mx = m[o]; val my = m[o + 1]; val mz = m[o + 2]
+                m[o]     = r00 * mx + r01 * my + r02 * mz
+                m[o + 1] = r10 * mx + r11 * my + r12 * mz
+                m[o + 2] = r20 * mx + r21 * my + r22 * mz
+            }
+            val dx = m[12] - px; val dy = m[13] - py; val dz = m[14] - pz
+            m[12] = px + (r00 * dx + r01 * dy + r02 * dz)
+            m[13] = py + (r10 * dx + r11 * dy + r12 * dz)
+            m[14] = pz + (r20 * dx + r21 * dy + r22 * dz)
+        }
+    }
+
+    private fun rotateSubtreeAxisAngle(
+        sub: IntArray, px: Float, py: Float, pz: Float,
+        ax: Float, ay: Float, az: Float, rad: Float
+    ) {
+        val h = rad * 0.5f; val s = sin(h); val qw = cos(h)
+        val qx = ax * s; val qy = ay * s; val qz = az * s
+        val xx = qx * qx; val yy = qy * qy; val zz = qz * qz
+        val xy = qx * qy; val xz = qx * qz; val yz = qy * qz
+        val wx = qw * qx; val wy = qw * qy; val wz = qw * qz
+        val r00 = 1f - 2f * (yy + zz); val r01 = 2f * (xy - wz);      val r02 = 2f * (xz + wy)
+        val r10 = 2f * (xy + wz);      val r11 = 1f - 2f * (xx + zz); val r12 = 2f * (yz - wx)
+        val r20 = 2f * (xz - wy);      val r21 = 2f * (yz + wx);      val r22 = 1f - 2f * (xx + yy)
         for (ni in sub) {
             val m = worldMats[ni]
             for (c in 0..2) {
