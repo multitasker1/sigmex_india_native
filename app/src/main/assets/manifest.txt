@@ -67,7 +67,8 @@ models/landmarks/hanuman.lmb|3059720
 models/landmarks/hanuman_tex.jpg|240298
 models/landmarks/mahadev.lmb|3155044
 models/landmarks/mahadev_tex.jpg|459781
-models/landmarks/ram.lmb|1955432
+models/landmarks/ram.lmb|2817040
+models/landmarks/ram_tex.jpg|405791
 models/parachute/parachute.bin|24632
 models/parachute/parachute_tex.jpg|48981
 models/plane/plane.bin|1500604

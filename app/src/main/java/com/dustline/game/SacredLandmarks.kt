@@ -57,13 +57,13 @@ class SacredLandmarks(private val context: Context) {
                 id = "ram_kanyakumari",
                 name = "Ram Ji",
                 meshAsset = "models/landmarks/ram.lmb",
-                texAsset = null,
+                texAsset = "models/landmarks/ram_tex.jpg",
                 worldX = -260f,
                 worldZ = 754f,
                 targetHeight = SACRED_HEIGHT_M,
                 yawRad = PI.toFloat(),
                 inSea = true,
-                baseRadius = 18.0f,
+                baseRadius = 22.0f,
                 yOffsetFromGround = -0.8f
             ),
             Spec(

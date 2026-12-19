@@ -22,10 +22,24 @@ class ExampleRobolectricTest {
     val pi = context.packageManager.getPackageInfo(context.packageName, 0)
     @Suppress("DEPRECATION")
     assertEquals(5, pi.versionCode)
-    assertEquals("3.1.0", pi.versionName)
+    assertEquals("3.1.1", pi.versionName)
     assertEquals(true, Prefs.thirdPerson)
     val bank = CharacterAnimationLibrary.loadBank(context)
     assertEquals(11, bank.size)
+
+    val ramBytes = context.assets.open("models/landmarks/ram.lmb").use { it.readBytes() }
+    val ramBb = java.nio.ByteBuffer.wrap(ramBytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+    assertEquals(0x4C4D4231, ramBb.int)
+    val flags = ramBb.int
+    val nv = ramBb.int
+    val ni = ramBb.int
+    assertEquals(1, flags)
+    org.junit.Assert.assertTrue("ram.lmb nv=$nv must fit 16-bit indices", nv in 1..65535)
+    assertEquals(0, ni % 3)
+    assertEquals(16 + nv * 44 + ni * 2, ramBytes.size)
+    context.assets.open("models/landmarks/ram_tex.jpg").use {
+      org.junit.Assert.assertTrue(it.readBytes().size > 100_000)
+    }
   }
 
   @Test
