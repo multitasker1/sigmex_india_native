@@ -26,25 +26,26 @@ class ExampleUnitTest {
 
   @Test
   fun charactersAndBotsAndZoneAreConfigured() {
-    assertEquals(21, Characters.ALL.size)
-    assertEquals(11, Characters.ALL.count { !it.female })
-    assertEquals(10, Characters.ALL.count { it.female })
-    assertEquals("adventurer", Characters.byId("adventurer").id)
-    assertEquals("swat", Characters.byId("swat").id)
-    assertEquals("king", Characters.byId("king").id)
-    assertEquals("w_adventurer", Characters.byId("w_adventurer").id)
-    assertEquals("w_witch", Characters.byId("w_witch").id)
+    assertEquals(31, Characters.ALL.size)
+    assertEquals(13, Characters.ALL.count { it.category == CharCategory.MALE })
+    assertEquals(11, Characters.ALL.count { it.category == CharCategory.FEMALE })
+    assertEquals(7, Characters.ALL.count { it.category == CharCategory.MONSTER })
+    assertEquals("boxerman", Characters.byId("boxerman").id)
+    assertEquals("normal_girl", Characters.byId("normal_girl").id)
+    assertEquals("soldier", Characters.byId("soldier").id)
+    assertEquals("queen", Characters.byId("queen").id)
+    assertEquals("horror_monster", Characters.byId("horror_monster").id)
     assertEquals(2, Characters.ALL.count { it.price == 0 })
-    assertTrue(Characters.ALL.filter { it.price == 0 }.map { it.id }.containsAll(listOf("adventurer", "w_adventurer")))
-    assertEquals(19, Characters.ALL.count { it.price > 0 })
+    assertTrue(Characters.ALL.filter { it.price == 0 }.map { it.id }.containsAll(listOf("boxerman", "normal_girl")))
+    assertEquals(29, Characters.ALL.count { it.price > 0 })
     val freshAcc = Account("Tester", "123456789")
-    assertTrue(freshAcc.ownsChar("adventurer"))
-    assertTrue(freshAcc.ownsChar("w_adventurer"))
-    assertTrue(!freshAcc.ownsChar("casual"))
-    assertTrue(!freshAcc.ownsChar("w_casual"))
-    assertTrue(!freshAcc.ownsChar("swat"))
-    freshAcc.ownedChars.add("swat")
-    assertTrue(freshAcc.ownsChar("swat"))
+    assertTrue(freshAcc.ownsChar("boxerman"))
+    assertTrue(freshAcc.ownsChar("normal_girl"))
+    assertTrue(!freshAcc.ownsChar("man_1"))
+    assertTrue(!freshAcc.ownsChar("girl_1"))
+    assertTrue(!freshAcc.ownsChar("zombie"))
+    freshAcc.ownedChars.add("zombie")
+    assertTrue(freshAcc.ownsChar("zombie"))
     assertTrue(BotSystem.NAMES.distinct().size >= 70)
     assertEquals(720f, ZP.E.last() + ZP.FINAL_AFTER)
     assertEquals(13, Weapons.ALL.size)
@@ -112,11 +113,14 @@ class ExampleUnitTest {
       val jsonLen = bb.getInt(12)
       assertEquals("First chunk must be JSON in $path", 0x4E4F534A, bb.getInt(16))
       val json = String(bytes, 20, jsonLen, Charsets.UTF_8)
-      assertTrue("No animations in $path", json.contains("\"animations\""))
-      assertTrue("No skins in $path", json.contains("\"skins\""))
-      assertTrue("Missing Idle clip in $path", json.contains("Idle"))
-      assertTrue("Missing Walk clip in $path", json.contains("Walk"))
-      assertTrue("Missing Run clip in $path", json.contains("Run"))
+      assertTrue("Missing TEXCOORD_0 in $path", json.contains("TEXCOORD_0"))
+      assertTrue("Missing embedded baseColor texture in $path", json.contains("baseColorTexture"))
+      if (ch.id != "horror_monster") {
+        assertTrue("No animations in $path", json.contains("\"animations\""))
+        assertTrue("No skins in $path", json.contains("\"skins\""))
+        assertTrue("Missing Walk clip in $path", json.contains("\"Walk\""))
+        assertTrue("Missing Run clip in $path", json.contains("\"Run\""))
+      }
     }
 
     val grassNames = listOf("grass", "grass1", "biggrass", "biggathergrass", "flowergrass", "bigflowergrass")
@@ -189,7 +193,8 @@ class ExampleUnitTest {
       val licenses = File(pub, "model_licenses.txt")
       assertTrue("Missing public/model_licenses.txt", licenses.isFile)
       val txt = licenses.readText()
-      assertTrue(txt.contains("Adventurer"))
+      assertTrue(txt.contains("boxerman.glb"))
+      assertTrue(txt.contains("normal_girl.glb"))
       assertTrue(txt.contains("bigflowergrass"))
     }
   }
@@ -260,5 +265,64 @@ class ExampleUnitTest {
       assertTrue(pt.contains("Ashish Solanki") && pt.contains("multitaskerjaa8@gmail.com") && pt.contains("https://pycode1.vercel.app/"))
       assertTrue(tt.contains("Ashish Solanki") && tt.contains("multitaskerjaa8@gmail.com") && tt.contains("https://pycode1.vercel.app/"))
     }
+  }
+
+  @Test
+  fun sacredLandmarksAndAnimationLibraryAreValid() {
+    val assets = locateAssetsDir()
+    assertEquals(3, SacredLandmarks.SPECS.size)
+    val mahadev = SacredLandmarks.SPECS.first { it.id == "mahadev_jk" }
+    val ram = SacredLandmarks.SPECS.first { it.id == "ram_kanyakumari" }
+    val hanuman = SacredLandmarks.SPECS.first { it.id == "hanuman_kanyakumari" }
+
+    assertTrue("Mahadev must be in J&K", mahadev.worldZ < -550f && !mahadev.inSea)
+    assertTrue("Mahadev must be doubled (152m)", mahadev.targetHeight >= 150f)
+    assertTrue("Ram & Hanuman must stand in Kanyakumari sea", ram.inSea && hanuman.inSea && ram.worldZ > 680f && hanuman.worldZ > 680f)
+    assertTrue("Hanuman stands on Ram's right (viewer's left)", hanuman.worldX > ram.worldX)
+    assertTrue("Ram >= 150m", ram.targetHeight >= 150f)
+    assertTrue("Hanuman >= 80m", hanuman.targetHeight >= 80f)
+
+    for (sp in SacredLandmarks.SPECS) {
+      val f = File(assets, sp.meshAsset)
+      assertTrue("Missing landmark LMB: ${sp.meshAsset}", f.isFile)
+      val bytes = f.readBytes()
+      assertTrue(bytes.size > 16)
+      val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+      assertEquals("Bad LMB1 magic in ${sp.meshAsset}", 0x4C4D4231, bb.int)
+      bb.int
+      val nv = bb.int
+      val ni = bb.int
+      assertTrue("Invalid LMB vertex/index count in ${sp.id}", nv in 1000..65535 && ni > 0 && ni % 3 == 0)
+      assertEquals("Unexpected LMB size for ${sp.id}", 16 + nv * 44 + ni * 2, bytes.size)
+      sp.texAsset?.let { tp ->
+        val tf = File(assets, tp)
+        assertTrue("Missing landmark texture: $tp", tf.isFile && tf.length() > 10_000)
+      }
+    }
+
+    val animFile = File(assets, "animations/shared_char_anims.bin")
+    assertTrue("Missing shared_char_anims.bin", animFile.isFile && animFile.length() > 10_000)
+    val inf = java.util.zip.Inflater()
+    val rawComp = animFile.readBytes()
+    inf.setInput(rawComp)
+    val baos = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    while (!inf.finished()) {
+      val n = inf.inflate(buf)
+      if (n <= 0) break
+      baos.write(buf, 0, n)
+    }
+    inf.end()
+    val bank = CharacterAnimationLibrary.parseBankBytes(baos.toByteArray())
+    assertEquals(11, CharacterAnimationLibrary.CANONICAL_CLIP_NAMES.size)
+    for (clipName in CharacterAnimationLibrary.CANONICAL_CLIP_NAMES) {
+      val clip = bank[clipName]
+      assertNotNull("Missing shared animation clip: $clipName", clip)
+      assertTrue("Empty channels for $clipName", clip!!.channels.isNotEmpty())
+    }
+    assertEquals("UpperArm.L", CharacterAnimationLibrary.canonicalBoneName("mixamorig:LeftArm"))
+    assertEquals("UpperLeg.R", CharacterAnimationLibrary.canonicalBoneName("RightUpLeg"))
+    assertEquals("Hips", CharacterAnimationLibrary.canonicalBoneName("pelvis"))
+    assertEquals("Chest", CharacterAnimationLibrary.canonicalBoneName("Spine2"))
   }
 }

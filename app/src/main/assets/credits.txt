@@ -3,9 +3,14 @@ CREDITS & LICENSES
 Works marked "CC BY 4.0" / "CC BY 3.0" are licensed under Creative Commons Attribution licenses:
 https://creativecommons.org/licenses/by/4.0/
 
-CHARACTERS (21 Animated Operatives — 11 Men + 10 Women):
-- Modular Men Pack (11 GLB models: Adventurer, Astronaut, BeachCharacter, BusinessMan, CasualCharacter, Farmer, HoodieCharacter, King, Punk, Swat, Worker) — Quaternius Modular Character Pack style (User-Provided 3D GLB Models; CC0 1.0 Public Domain when sourced from Quaternius / Poly Pizza).
-- Ultimate Modular Women Pack (10 GLB models: Anya/Adventurer, Kavya/Animated Woman, Tara/Animated Woman Alt, Meera/Worker, Zoya/Punk, Ria/Suit, Shakti/Soldier, Rani/Medieval, Nova/Sci Fi Character, Maya/Witch) — Ultimate Modular Women Pack by Quaternius (CC0 1.0 Public Domain).
+CHARACTERS (31 Optimized 3D GLB Models — 13 Male, 11 Female, 7 Monster):
+- Male (13, Boxer free): boxerman, man_1, man_tshirt, man_base, man_rigged, guitarist, businessman, hooded_rogue, pirate, soldier, cyberpunk, cyborg, space_marine.
+- Female (11, Ananya/Normal Girl free): normal_girl, girl_1, jungle_explorer, christmas_elf, elf_girl, druid_girl, female_soldier, female_knight, witch, queen, scifi_girl.
+- Monster (7): zombie, mummy, werewolf, krampus, dragonkin, bone_fiend, horror_monster.
+- User-supplied glTF 2.0 models (Grab3D / commercial royalty-free assets). Verify individual model licenses before commercial distribution. Native Walk & Run clips preserved on rigged models; remaining 9 clips provided by shared animation library.
+
+SACRED CULTURAL LANDMARKS (Showcase Only):
+- Mahadev Ji (Jammu & Kashmir), Shri Ram Ji & Hanuman Ji (Kanyakumari sea) — user-supplied 3D models showcased respectfully as cultural landmarks.
 
 VEHICLES (3 User-Provided 3D GLB Models):
 - "CAR Model" (Sports Car) by Ignition Labs (Poly Pizza / obj2gltf). Optimized into compressed mesh + 512px texture.

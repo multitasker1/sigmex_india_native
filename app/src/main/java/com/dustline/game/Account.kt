@@ -59,7 +59,7 @@ class Hist(
     val map: String = "INDIA 3D"
 )
 
-class Profile(var char: String = "adventurer", var hairStyle: String = "", var hair: String = "")
+class Profile(var char: String = "boxerman", var hairStyle: String = "", var hair: String = "")
 
 object RankCalculator {
     class TierInfo(
@@ -183,12 +183,12 @@ object Store {
     fun loadProfile(c: Context): Profile {
         val sp = c.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         val leg = c.getSharedPreferences(LEGACY_PREF, Context.MODE_PRIVATE)
-        val raw = sp.getString("sigmex_profile_char", null) ?: leg.getString("dustline_profile_char", "adventurer") ?: "adventurer"
-        val id = if (raw == "survivor") "adventurer" else raw
+        val raw = sp.getString("sigmex_profile_char", null) ?: leg.getString("dustline_profile_char", "boxerman") ?: "boxerman"
+        val id = if (raw == "survivor" || raw == "adventurer") "boxerman" else raw
         val hs = sp.getString("sigmex_profile_hairStyle", null) ?: leg.getString("dustline_profile_hairStyle", "") ?: ""
         val hc = sp.getString("sigmex_profile_hair", null) ?: leg.getString("dustline_profile_hair", "") ?: ""
         return Profile(
-            if (Characters.ALL.any { it.id == id }) id else "adventurer",
+            if (Characters.ALL.any { it.id == id }) id else "boxerman",
             if (hs in Characters.HAIR_STYLES) hs else "",
             if (hc.matches(Regex("#[0-9a-fA-F]{6}"))) hc else ""
         )

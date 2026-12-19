@@ -136,6 +136,8 @@ class GameRenderer(private val ctx: Context, private val map: MapData, private v
     val hasScopes: Boolean get() = scopesOwned.isNotEmpty()
     private var scopeSel = 0
     private var surfW = 1; private var surfH = 1
+    @Volatile var onFirstFrame: (() -> Unit)? = null
+    private var firstFrameNotified = false
     fun toggleAim() { if (!aiming) run = false; aiming = !aiming }
     fun cycleScope() {
         val list = listOf(0) + scopesOwned.toList()
@@ -234,7 +236,7 @@ class GameRenderer(private val ctx: Context, private val map: MapData, private v
     private var footSpeed = 0f
     private var sprintNow = false   // Phase 28: sprinting on the ground at > 1.5 m/s -> the gun refuses to fire (HTML playerShoot() guard)
     /** character the player picked in the lobby (Characters.ALL id); bots cycle all GLB characters */
-    @Volatile var playerChar = "adventurer"
+    @Volatile var playerChar = "boxerman"
     private val botChars = Characters.IDS.toTypedArray()
     private val COLLIDE_R = 0.30f
     private val BODY_H = 1.65f
@@ -2497,6 +2499,10 @@ void main(){
         if (playerAlive && airState == 3 && fppView && !winCam && !diving && swimAmt < 0.5f && activeVeh == null) drawViewmodel()
         GL.glBindVertexArray(0)
         if (usePost) post.finish(nearP, farP, fov, useBloom, useAo)
+        if (!firstFrameNotified) {
+            firstFrameNotified = true
+            onFirstFrame?.invoke()
+        }
     }
 
     private fun rgb(c: Int, f: (Float, Float, Float) -> Unit) = f(((c shr 16) and 255) / 255f, ((c shr 8) and 255) / 255f, (c and 255) / 255f)

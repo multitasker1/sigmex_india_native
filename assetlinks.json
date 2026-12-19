@@ -1,0 +1,16 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.sigmax3d.india",
+      "sha256_cert_fingerprints": [
+        "C0:77:FE:BE:31:9C:89:D1:4F:4E:58:40:B0:EC:74:3A:D1:15:2F:A6:4F:1E:FF:BC:5A:2A:6B:C5:65:43:33:32",
+        "4A:28:12:0A:64:D9:5D:33:65:94:4A:CE:87:18:B9:F4:3A:3F:84:09:D9:3F:F4:82:0F:E1:4B:EC:DC:C4:B4:74"
+      ]
+    }
+  }
+]

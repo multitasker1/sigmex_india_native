@@ -370,11 +370,7 @@ class LobbyView(ctx: Context) : View(ctx) {
             val ch = Characters.ALL.firstOrNull { it.id == profile.char } ?: Characters.ALL[0]
             PortraitRenderer.draw(c, ch, RectF(w * 0.30f, h * 0.14f, w * 0.70f, h * 0.98f), profile.hairStyle.ifEmpty { null }, profile.hair.ifEmpty { null })
         }
-        if (avatar3d) {
-            paint.shader = LinearGradient(0f, 0f, 0f, h * 0.22f, 0x9906131C.toInt(), 0x0006131C, Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w, h * 0.22f, paint)
-            paint.shader = null
-            return
-        }
+        if (avatar3d) return
         paint.shader = RadialGradient(w * 0.55f, h * 0.58f, w * 0.65f, intArrayOf(0x00060C14, 0x00060C14, 0x9907101A.toInt()), floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w, h, paint)
         paint.shader = LinearGradient(0f, 0f, w * 0.4f, 0f, 0xD107101A.toInt(), 0x0007101A, Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w * 0.4f, h, paint)

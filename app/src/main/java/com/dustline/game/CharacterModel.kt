@@ -1,7 +1,9 @@
 package com.dustline.game
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.opengl.GLES30 as GL
+import android.opengl.GLUtils
 import android.opengl.Matrix
 import org.json.JSONObject
 import java.nio.ByteBuffer
@@ -103,7 +105,7 @@ object Gait {
  */
 class CharModel(ctx: Context, val id: String) {
     /** partKind: 0 = skin/face/hair (fixed), 1 = top/shirt, 2 = pants/boots */
-    class Prim(val vao: Int, val count: Int, val useShort: Boolean, val skinIdx: Int, val r: Float, val g: Float, val b: Float, val partKind: Int)
+    class Prim(val vao: Int, val count: Int, val useShort: Boolean, val skinIdx: Int, val r: Float, val g: Float, val b: Float, val partKind: Int, val nodeIdx: Int = 0, val texId: Int = 0)
     private class Channel(val node: Int, val path: Int, val times: FloatArray, val vals: FloatArray) // 0=T(3), 1=R(4), 2=S(3)
     private class Clip(val dur: Float, val channels: Array<Channel>)
     private class Skin(val joints: IntArray, val ibms: FloatArray) // ibms = joints.size * 16
@@ -113,6 +115,7 @@ class CharModel(ctx: Context, val id: String) {
 
     private val nodeCount: Int
     private val nodeParent: IntArray
+    private val nodeCanNames: Array<String>
     private val nodeOrder: IntArray // topological order from root down
     private val baseT: Array<FloatArray>
     private val baseR: Array<FloatArray>
@@ -122,6 +125,7 @@ class CharModel(ctx: Context, val id: String) {
     private val curS: Array<FloatArray>
     private val worldMats: Array<FloatArray>
     private val skins: List<Skin>
+    val hasSkins: Boolean get() = skins.isNotEmpty()
     private val clips = HashMap<String, Clip>()
 
     // Named semantic joint node indices for procedural aim / crouch / prone / gun attachment / IK
@@ -225,10 +229,14 @@ class CharModel(ctx: Context, val id: String) {
             return out
         }
 
-        // Materials (glTF linear baseColorFactor -> sRGB for our un-tonemapped ES3 shader)
+        // Materials (glTF linear baseColorFactor -> sRGB for our un-tonemapped ES3 shader + embedded baseColorTexture)
         val matsArr = g.optJSONArray("materials")
-        val matCols = Array(matsArr?.length() ?: 0) { floatArrayOf(0.8f, 0.8f, 0.8f) }
+        val texArr = g.optJSONArray("textures")
+        val imgArr = g.optJSONArray("images")
+        val matCols = Array(matsArr?.length() ?: 0) { floatArrayOf(1f, 1f, 1f) }
         val matNames = Array(matsArr?.length() ?: 0) { "" }
+        val matTex = IntArray(matsArr?.length() ?: 0) { 0 }
+        val uploadedImgs = HashMap<Int, Int>()
         if (matsArr != null) {
             for (mi in 0 until matsArr.length()) {
                 val mObj = matsArr.getJSONObject(mi)
@@ -240,6 +248,49 @@ class CharModel(ctx: Context, val id: String) {
                         val lin = bcf.getDouble(c).toFloat().coerceIn(0f, 1f)
                         matCols[mi][c] = lin.pow(1f / 2.2f).coerceIn(0f, 1f)
                     }
+                } else {
+                    matCols[mi] = floatArrayOf(1f, 1f, 1f)
+                }
+                val bcTex = pbr?.optJSONObject("baseColorTexture")
+                if (bcTex != null && texArr != null && imgArr != null) {
+                    val texIdx = bcTex.optInt("index", -1)
+                    if (texIdx in 0 until texArr.length()) {
+                        val srcIdx = texArr.getJSONObject(texIdx).optInt("source", -1)
+                        if (srcIdx in 0 until imgArr.length()) {
+                            val cached = uploadedImgs[srcIdx]
+                            if (cached != null) {
+                                matTex[mi] = cached
+                            } else {
+                                val imObj = imgArr.getJSONObject(srcIdx)
+                                val bvIdx = imObj.optInt("bufferView", -1)
+                                if (bvIdx in 0 until bufViews.length()) {
+                                    val bv = bufViews.getJSONObject(bvIdx)
+                                    val off = binStart + bv.optInt("byteOffset", 0)
+                                    val len = bv.optInt("byteLength", 0)
+                                    if (len > 0 && off + len <= raw.size) {
+                                        val bmp = try {
+                                            BitmapFactory.decodeByteArray(raw, off, len)
+                                        } catch (_: Throwable) { null }
+                                        if (bmp != null) {
+                                            val tids = IntArray(1)
+                                            GL.glGenTextures(1, tids, 0)
+                                            val tid = tids[0]
+                                            GL.glBindTexture(GL.GL_TEXTURE_2D, tid)
+                                            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_S, GL.GL_REPEAT)
+                                            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_T, GL.GL_REPEAT)
+                                            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR_MIPMAP_LINEAR)
+                                            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_LINEAR)
+                                            GLUtils.texImage2D(GL.GL_TEXTURE_2D, 0, bmp, 0)
+                                            GL.glGenerateMipmap(GL.GL_TEXTURE_2D)
+                                            bmp.recycle()
+                                            uploadedImgs[srcIdx] = tid
+                                            matTex[mi] = tid
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -248,6 +299,7 @@ class CharModel(ctx: Context, val id: String) {
         val nodesArr = g.getJSONArray("nodes")
         nodeCount = nodesArr.length()
         nodeParent = IntArray(nodeCount) { -1 }
+        nodeCanNames = Array(nodeCount) { "" }
         baseT = Array(nodeCount) { floatArrayOf(0f, 0f, 0f) }
         baseR = Array(nodeCount) { floatArrayOf(0f, 0f, 0f, 1f) }
         baseS = Array(nodeCount) { floatArrayOf(1f, 1f, 1f) }
@@ -261,7 +313,8 @@ class CharModel(ctx: Context, val id: String) {
 
         for (ni in 0 until nodeCount) {
             val nd = nodesArr.getJSONObject(ni)
-            val nm = nd.optString("name", "")
+            val nm = CharacterAnimationLibrary.canonicalBoneName(nd.optString("name", ""))
+            nodeCanNames[ni] = nm
             when (nm) {
                 "RootNode" -> rootNodeIdx = ni
                 "Body", "Root" -> if (bodyNodeIdx < 0 || nm == "Body") bodyNodeIdx = ni
@@ -331,24 +384,40 @@ class CharModel(ctx: Context, val id: String) {
         armRUpperSubtree = collectSubtree(upperArmRIdx)
         armRLowerSubtree = collectSubtree(lowerArmRIdx)
 
-        // Skins
-        val skinsArr = g.getJSONArray("skins")
-        val skList = ArrayList<Skin>(skinsArr.length())
-        for (si in 0 until skinsArr.length()) {
-            val sk = skinsArr.getJSONObject(si)
-            val ja = sk.getJSONArray("joints")
-            val joints = IntArray(ja.length()) { ja.getInt(it) }
-            val ibms = readFloats(sk.getInt("inverseBindMatrices"))
-            skList.add(Skin(joints, ibms))
+        // Skins (optional so static / un-skinned future characters still load and animate via node hierarchy)
+        val skinsArr = g.optJSONArray("skins")
+        val skList = ArrayList<Skin>(skinsArr?.length() ?: 0)
+        if (skinsArr != null) {
+            for (si in 0 until skinsArr.length()) {
+                val sk = skinsArr.getJSONObject(si)
+                val ja = sk.getJSONArray("joints")
+                val joints = IntArray(ja.length()) { ja.getInt(it) }
+                val ibms = readFloats(sk.getInt("inverseBindMatrices"))
+                skList.add(Skin(joints, ibms))
+            }
         }
         skins = skList
 
-        // Animations
+        // Animations (GLB native clips first, then backfill any missing clips from CharacterAnimationLibrary)
         g.optJSONArray("animations")?.let { anims ->
             for (ai in 0 until anims.length()) {
                 val a = anims.getJSONObject(ai)
                 val fullName = a.optString("name", "")
-                val shortName = fullName.substringAfter('|')
+                val rawShort = fullName.substringAfter('|').trim()
+                val shortName = when (rawShort.lowercase()) {
+                    "walk" -> "Walk"
+                    "run" -> "Run"
+                    "idle" -> "Idle"
+                    "death" -> "Death"
+                    "run_shoot" -> "Run_Shoot"
+                    "idle_gun" -> "Idle_Gun"
+                    "idle_neutral" -> "Idle_Neutral"
+                    "gun_shoot" -> "Gun_Shoot"
+                    "punch_left" -> "Punch_Left"
+                    "punch_right" -> "Punch_Right"
+                    "hitrecieve", "hitreceive" -> "HitRecieve"
+                    else -> rawShort
+                }
                 val sampArr = a.getJSONArray("samplers")
                 val chArr = a.getJSONArray("channels")
                 val chList = ArrayList<Channel>(chArr.length())
@@ -369,6 +438,41 @@ class CharModel(ctx: Context, val id: String) {
             }
         }
 
+        val bank = CharacterAnimationLibrary.loadBank(ctx)
+        val isCmScaledRig = rootNodeIdx in baseS.indices &&
+            (baseS[rootNodeIdx][0] < 0.1f || baseS[rootNodeIdx][1] < 0.1f || baseS[rootNodeIdx][2] < 0.1f)
+        val sharedRigCompatible = !isCmScaledRig && run {
+            val idle = bank["Idle"] ?: return@run false
+            val uLeg = upperLegLIdx
+            if (uLeg < 0) return@run true
+            val ch = idle.channels.firstOrNull { it.canonicalBone == "UpperLeg.L" && it.path == 1 && it.vals.size >= 4 }
+                ?: return@run true
+            val bx = baseR[uLeg][0]; val by = baseR[uLeg][1]; val bz = baseR[uLeg][2]; val bw = baseR[uLeg][3]
+            val bl = max(1e-6f, sqrt(bx * bx + by * by + bz * bz + bw * bw))
+            val qx = ch.vals[0]; val qy = ch.vals[1]; val qz = ch.vals[2]; val qw = ch.vals[3]
+            val ql = max(1e-6f, sqrt(qx * qx + qy * qy + qz * qz + qw * qw))
+            val dot = kotlin.math.abs((bx * qx + by * qy + bz * qz + bw * qw) / (bl * ql))
+            dot > 0.93f // <= ~43 deg rest-pose difference
+        }
+        if (bank.isNotEmpty() && sharedRigCompatible) {
+            val boneToNode = HashMap<String, Int>(nodeCount * 2)
+            for (ni in 0 until nodeCount) {
+                val bn = nodeCanNames[ni]
+                if (bn.isNotEmpty() && !boneToNode.containsKey(bn)) boneToNode[bn] = ni
+            }
+            for ((clipName, sharedClip) in bank) {
+                if (clips.containsKey(clipName)) continue
+                val bound = ArrayList<Channel>(sharedClip.channels.size)
+                for (sc in sharedClip.channels) {
+                    val targetNi = boneToNode[sc.canonicalBone] ?: continue
+                    bound.add(Channel(targetNi, sc.path, sc.times, sc.vals))
+                }
+                if (bound.isNotEmpty()) {
+                    clips[clipName] = Clip(sharedClip.dur, bound.toTypedArray())
+                }
+            }
+        }
+
         // Meshes & Primitives grouped by mesh node
         val meshesArr = g.getJSONArray("meshes")
         for (ni in 0 until nodeCount) {
@@ -382,20 +486,22 @@ class CharModel(ctx: Context, val id: String) {
                 val pos = readFloats(attrs.getInt("POSITION"))
                 val nVerts = pos.size / 3
                 val nor = if (attrs.has("NORMAL")) readFloats(attrs.getInt("NORMAL")) else FloatArray(nVerts * 3)
+                val uvs = if (attrs.has("TEXCOORD_0")) readFloats(attrs.getInt("TEXCOORD_0")) else FloatArray(nVerts * 2)
                 val joints = if (attrs.has("JOINTS_0")) readInts(attrs.getInt("JOINTS_0")) else IntArray(nVerts * 4)
                 val weights = if (attrs.has("WEIGHTS_0")) readFloats(attrs.getInt("WEIGHTS_0")) else FloatArray(nVerts * 4) { if (it % 4 == 0) 1f else 0f }
                 val indices = readInts(p.getInt("indices"))
                 val matIdx = p.optInt("material", 0)
-                val col = if (matIdx in matCols.indices) matCols[matIdx] else floatArrayOf(0.8f, 0.8f, 0.8f)
+                val col = if (matIdx in matCols.indices) matCols[matIdx] else floatArrayOf(1f, 1f, 1f)
+                val texId = if (matIdx in matTex.indices) matTex[matIdx] else 0
                 val mName = if (matIdx in matNames.indices) matNames[matIdx] else ""
                 var sumY = 0f
                 for (v in 0 until nVerts) sumY += pos[v * 3 + 1]
                 val avgY = if (nVerts > 0) sumY / nVerts else 1.0f
-                val partKind = classifyMat(mName, avgY)
+                val partKind = if (texId != 0) 0 else classifyMat(mName, avgY)
 
-                val vb = FloatArray(nVerts * 14)
+                val vb = FloatArray(nVerts * 16)
                 for (v in 0 until nVerts) {
-                    val o = v * 14
+                    val o = v * 16
                     vb[o] = pos[v * 3]; vb[o + 1] = pos[v * 3 + 1]; vb[o + 2] = pos[v * 3 + 2]
                     vb[o + 3] = nor[v * 3]; vb[o + 4] = nor[v * 3 + 1]; vb[o + 5] = nor[v * 3 + 2]
                     var ws = 0f
@@ -405,8 +511,9 @@ class CharModel(ctx: Context, val id: String) {
                         vb[o + 6 + k] = joints[v * 4 + k].coerceIn(0, CharRig.NB - 1).toFloat()
                         vb[o + 10 + k] = weights[v * 4 + k] / ws
                     }
+                    vb[o + 14] = uvs[v * 2]; vb[o + 15] = uvs[v * 2 + 1]
                 }
-                prims.add(upload(vb, nVerts, indices, sIdx, col[0], col[1], col[2], partKind))
+                prims.add(upload(vb, nVerts, indices, sIdx, col[0], col[1], col[2], partKind, ni, texId))
                 vertexCount += nVerts
             }
         }
@@ -425,7 +532,7 @@ class CharModel(ctx: Context, val id: String) {
         return 2
     }
 
-    private fun upload(v: FloatArray, nVerts: Int, idx: IntArray, skinIdx: Int, r: Float, g: Float, b: Float, partKind: Int): Prim {
+    private fun upload(v: FloatArray, nVerts: Int, idx: IntArray, skinIdx: Int, r: Float, g: Float, b: Float, partKind: Int, nodeIdx: Int = 0, texId: Int = 0): Prim {
         val vao = IntArray(1); GL.glGenVertexArrays(1, vao, 0); GL.glBindVertexArray(vao[0])
         val bufs = IntArray(2); GL.glGenBuffers(2, bufs, 0)
         val vb = ByteBuffer.allocateDirect(v.size * 4).order(ByteOrder.nativeOrder()); vb.asFloatBuffer().put(v)
@@ -440,13 +547,14 @@ class CharModel(ctx: Context, val id: String) {
             val ib = ByteBuffer.allocateDirect(idx.size * 4).order(ByteOrder.nativeOrder()); ib.asIntBuffer().put(idx)
             GL.glBindBuffer(GL.GL_ELEMENT_ARRAY_BUFFER, bufs[1]); GL.glBufferData(GL.GL_ELEMENT_ARRAY_BUFFER, idx.size * 4, ib, GL.GL_STATIC_DRAW)
         }
-        val st = 56
+        val st = 64
         GL.glEnableVertexAttribArray(0); GL.glVertexAttribPointer(0, 3, GL.GL_FLOAT, false, st, 0)
         GL.glEnableVertexAttribArray(1); GL.glVertexAttribPointer(1, 3, GL.GL_FLOAT, false, st, 12)
         GL.glEnableVertexAttribArray(2); GL.glVertexAttribPointer(2, 4, GL.GL_FLOAT, false, st, 24)
         GL.glEnableVertexAttribArray(3); GL.glVertexAttribPointer(3, 4, GL.GL_FLOAT, false, st, 40)
+        GL.glEnableVertexAttribArray(4); GL.glVertexAttribPointer(4, 2, GL.GL_FLOAT, false, st, 56)
         GL.glBindVertexArray(0)
-        return Prim(vao[0], idx.size, useShort, skinIdx, r, g, b, partKind)
+        return Prim(vao[0], idx.size, useShort, skinIdx, r, g, b, partKind, nodeIdx, texId)
     }
 
     private fun sampleClip(clip: Clip?, tSec: Float) {
@@ -564,8 +672,23 @@ class CharModel(ctx: Context, val id: String) {
                 clipTime = 0f
             }
         }
-        val chosen = clips[clipName] ?: clips["Idle"]
-        sampleClip(chosen, clipTime)
+        val chosen = when (clipName) {
+            "Run_Shoot" -> clips["Run_Shoot"] ?: clips["Run"] ?: clips["Walk"]
+            "Run" -> clips["Run"] ?: clips["Walk"]
+            "Walk" -> clips["Walk"] ?: clips["Run"]
+            else -> clips[clipName] ?: clips["Idle"]
+        }
+        if (chosen != null) {
+            sampleClip(chosen, clipTime)
+        } else {
+            CharacterAnimationLibrary.applyProceduralJointPose(
+                p, curR, ::mulQuat,
+                hipsNodeIdx, torsoNodeIdx, chestNodeIdx, headNodeIdx,
+                upperArmLIdx, lowerArmLIdx, upperArmRIdx, lowerArmRIdx,
+                upperLegLIdx, lowerLegLIdx, footLIdx,
+                upperLegRIdx, lowerLegRIdx, footRIdx
+            )
+        }
 
         val needFootSync = (p.mode == CharPose.CHUTE || p.mode == CharPose.AIR || p.jumpW > 0.01f || cw > 0.01f || pr > 0.01f)
         if (needFootSync) {
@@ -723,9 +846,12 @@ class CharModel(ctx: Context, val id: String) {
     private fun computeWorldMats(rootDrop: Float) {
         for (idx in nodeOrder) {
             if (idx == rootNodeIdx && nodeParent[idx] < 0) {
+                val t = curT[idx]
+                val s = curS[idx]
                 Matrix.setIdentityM(worldMats[idx], 0)
-                Matrix.translateM(worldMats[idx], 0, 0f, -rootDrop, 0f)
+                Matrix.translateM(worldMats[idx], 0, t[0], t[1] - rootDrop, t[2])
                 Matrix.rotateM(worldMats[idx], 0, 180f, 0f, 1f, 0f)
+                Matrix.scaleM(worldMats[idx], 0, s[0], s[1], s[2])
                 continue
             }
             val t = curT[idx]; val r = curR[idx]; val s = curS[idx]
@@ -858,7 +984,13 @@ class CharModel(ctx: Context, val id: String) {
         }
     }
 
-    fun fillSkinBones(skinIdx: Int, outBones: FloatArray) {
+    fun fillSkinBones(skinIdx: Int, outBones: FloatArray, nodeIdx: Int = 0) {
+        if (skins.isEmpty()) {
+            val ni = nodeIdx.coerceIn(0, worldMats.lastIndex)
+            System.arraycopy(worldMats[ni], 0, outBones, 0, 16)
+            for (j in 1 until CharRig.NB) Matrix.setIdentityM(outBones, j * 16)
+            return
+        }
         val sk = skins[skinIdx.coerceIn(0, skins.lastIndex)]
         val joints = sk.joints
         val ibms = sk.ibms
@@ -875,12 +1007,14 @@ layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNor;
 layout(location=2) in vec4 aSI;
 layout(location=3) in vec4 aSW;
+layout(location=4) in vec2 aUv;
 uniform mat4 uVP;
 uniform mat4 uModel;
 uniform vec4 uBones[${CharRig.NB * 3}];
 uniform vec3 uEye;
 out vec3 vN;
 out float vD;
+out vec2 vUv;
 void main(){
   int b0 = int(aSI.x + 0.5) * 3;
   int b1 = int(aSI.y + 0.5) * 3;
@@ -896,27 +1030,34 @@ void main(){
   gl_Position = uVP * w;
   vN = mat3(uModel) * ln;
   vD = distance(w.xyz, uEye);
+  vUv = aUv;
 }"""
 
     private val FS = """#version 300 es
 precision highp float;
 in vec3 vN;
 in float vD;
+in vec2 vUv;
 uniform float uFog;
 uniform vec3 uColor;
+uniform sampler2D uTex;
+uniform float uUseTex;
 const vec3 SUN = vec3(-0.5652, 0.6935, 0.3596);
 out vec4 o;
 void main(){
   vec3 n = normalize(vN);
   if (!gl_FrontFacing) n = -n;
-  vec3 hemi = mix(vec3(0.54, 0.58, 0.40), vec3(0.86, 0.93, 1.0), 0.5 + 0.5 * n.y);
-  vec3 lit = uColor * (hemi * 0.70 + vec3(1.0, 0.93, 0.82) * max(dot(n, SUN), 0.0) * 0.98) + vec3(0.13, 0.13, 0.12) * uColor;
+  vec3 texCol = (uUseTex > 0.5) ? texture(uTex, vUv).rgb : vec3(1.0);
+  vec3 base = texCol * uColor;
+  vec3 hemi = mix(vec3(0.56, 0.60, 0.44), vec3(0.90, 0.95, 1.0), 0.5 + 0.5 * n.y);
+  vec3 lit = base * (hemi * 0.72 + vec3(1.0, 0.94, 0.84) * max(dot(n, SUN), 0.0) * 0.96) + vec3(0.14, 0.14, 0.13) * base;
   float f = clamp((vD - 280.0 * uFog) / (1200.0 * uFog), 0.0, 1.0);
   o = vec4(mix(lit, vec3(0.58, 0.82, 0.99), f * f), 1.0);
 }"""
 
     private var prog = 0
     private var uVP = 0; private var uModel = 0; private var uBones = 0; private var uEye = 0; private var uFog = 0; private var uColor = 0
+    private var uTex = 0; private var uUseTex = 0
     private val models = HashMap<String, CharModel?>()
     private val knownIds = Characters.IDS.toHashSet()
     private val bones = FloatArray(CharRig.NB * 16)
@@ -958,6 +1099,8 @@ void main(){
             uEye = GL.glGetUniformLocation(prog, "uEye")
             uFog = GL.glGetUniformLocation(prog, "uFog")
             uColor = GL.glGetUniformLocation(prog, "uColor")
+            uTex = GL.glGetUniformLocation(prog, "uTex")
+            uUseTex = GL.glGetUniformLocation(prog, "uUseTex")
         } catch (e: Throwable) {
             android.util.Log.e("CharRenderer", "Init failed", e)
             prog = 0
@@ -967,15 +1110,15 @@ void main(){
             if (fs != 0) GL.glDeleteShader(fs)
         }
 
-        // Preload default adventurer immediately; remaining 10 characters load lazily on demand
-        ensure("adventurer", force = true)
+        // Preload default boxerman immediately; remaining 30 characters load lazily on demand
+        ensure("boxerman", force = true)
     }
 
     private fun ensure(id: String, force: Boolean = false): CharModel? {
         if (models.containsKey(id)) return models[id]
         if (!force) {
             val now = System.nanoTime()
-            if (now - lastLoadNs < 22_000_000L && models.isNotEmpty()) return models["adventurer"]
+            if (now - lastLoadNs < 22_000_000L && models.isNotEmpty()) return models["boxerman"]
             lastLoadNs = now
         }
         val m = try { CharModel(ctx, id) } catch (t: Throwable) {
@@ -983,12 +1126,12 @@ void main(){
             null
         }
         models[id] = m
-        return m ?: models["adventurer"]
+        return m ?: models["boxerman"]
     }
 
     val ready get() = prog != 0
-    fun has(charId: String) = ready && (models[charId] != null || knownIds.contains(charId) || models["adventurer"] != null)
-    fun fileOf(charId: String) = if (knownIds.contains(charId)) charId else "adventurer"
+    fun has(charId: String) = ready && (models[charId] != null || knownIds.contains(charId) || models["boxerman"] != null)
+    fun fileOf(charId: String) = if (knownIds.contains(charId)) charId else "boxerman"
     fun vertices(charId: String) = models[fileOf(charId)]?.vertexCount ?: 0
 
     private fun outfitRgb(id: String?, isTop: Boolean): FloatArray? {
@@ -1043,11 +1186,12 @@ void main(){
 
         val topTint = outfitRgb(wear, isTop = true)
         val pantTint = outfitRgb(pants, isTop = false)
-        var activeSkin = -1
+        var activeSkin = Int.MIN_VALUE
         for (p in m.prims) {
-            if (p.skinIdx != activeSkin) {
-                activeSkin = p.skinIdx
-                m.fillSkinBones(activeSkin, bones)
+            val skinKey = if (m.hasSkins) p.skinIdx else (-1 - p.nodeIdx)
+            if (skinKey != activeSkin) {
+                activeSkin = skinKey
+                m.fillSkinBones(p.skinIdx, bones, p.nodeIdx)
                 for (j in 0 until CharRig.NB) {
                     val mo = j * 16; val bo = j * 12
                     bones3x4[bo]      = bones[mo];     bones3x4[bo + 1]  = bones[mo + 4]; bones3x4[bo + 2]  = bones[mo + 8];  bones3x4[bo + 3]  = bones[mo + 12]
@@ -1055,6 +1199,14 @@ void main(){
                     bones3x4[bo + 8]  = bones[mo + 2]; bones3x4[bo + 9]  = bones[mo + 6]; bones3x4[bo + 10] = bones[mo + 10]; bones3x4[bo + 11] = bones[mo + 14]
                 }
                 GL.glUniform4fv(uBones, CharRig.NB * 3, bones3x4, 0)
+            }
+            if (p.texId != 0) {
+                GL.glActiveTexture(GL.GL_TEXTURE0)
+                GL.glBindTexture(GL.GL_TEXTURE_2D, p.texId)
+                GL.glUniform1i(uTex, 0)
+                GL.glUniform1f(uUseTex, 1f)
+            } else {
+                GL.glUniform1f(uUseTex, 0f)
             }
             val tint = if (p.partKind == 1) topTint else if (p.partKind == 2) pantTint else null
             if (tint != null) {
@@ -1071,6 +1223,7 @@ void main(){
             GL.glDrawElements(GL.GL_TRIANGLES, p.count, if (p.useShort) GL.GL_UNSIGNED_SHORT else GL.GL_UNSIGNED_INT, 0)
         }
         GL.glBindVertexArray(0)
+        GL.glActiveTexture(GL.GL_TEXTURE0)
     }
 }
 

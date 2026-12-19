@@ -145,7 +145,8 @@ class GrassSystem(private val context: Context) {
                     val (czW, _) = td.zoneAt(cti, ctk)
                     val isGreenCenter = czW[0] > 0.54f && czW[1] < 0.36f && czW[2] < 0.16f && czW[3] < 0.36f && czW[4] < 0.24f
                     val centerChance = if (czW[0] > 0.72f) 0.92f else 0.78f
-                    if (isGreenCenter && rnd.nextFloat() <= centerChance &&
+                    val cy = td.heightAt(cx, cz)
+                    if (cy in 0.4f..38f && isGreenCenter && rnd.nextFloat() <= centerChance &&
                         td.waterDepth(cx, cz) <= 0f && td.walkAt(cx, cz) &&
                         !map.nearRoad(cx, cz, 2.5f) &&
                         !map.nearPath(cx, cz, 1.8f) &&
@@ -172,12 +173,12 @@ class GrassSystem(private val context: Context) {
                             val idx = tk * TerrainData.GRID + ti
                             if (td.ind[idx].toInt() == 0 || td.land[idx].toInt() == 0) continue
 
+                            val y = td.heightAt(tx, tz)
+                            if (y < 0.4f || y > 38f) continue
+
                             val (zW, _) = td.zoneAt(ti, tk)
                             val isGreen = zW[0] > 0.52f && zW[1] < 0.38f && zW[2] < 0.16f && zW[3] < 0.38f && zW[4] < 0.24f
                             if (!isGreen || td.waterDepth(tx, tz) > 0f || !td.walkAt(tx, tz)) continue
-
-                            val y = td.heightAt(tx, tz)
-                            if (y < 0.4f || y > 38f) continue
 
                             // Exclude roads, footpaths/lanes, rivers, steep cliffs, and building/monument colliders
                             if (map.nearRoad(tx, tz, 2.8f) ||

@@ -5160,6 +5160,7 @@ class Ktv3GpuWorld(
     private var worldMesh = V3GpuMesh(0, 0)
     private val instanced = ArrayList<V3GpuInstanced>()
     private val trees = ArrayList<V3TreeLod>()
+    private val sacredLandmarks = SacredLandmarks(context)
 
     private val lightDir = run {
         val lx = -55f; val ly = 67.5f; val lz = 35f
@@ -5190,6 +5191,7 @@ class Ktv3GpuWorld(
         for (s in parts.instanced) instanced.add(V3GpuInstanced(s))
         trees.clear()
         for (tr in parts.trees) trees.add(V3TreeLod(tr))
+        sacredLandmarks.init(parts.terrainData)
         GLES30.glBindVertexArray(0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
     }
@@ -5265,6 +5267,8 @@ class Ktv3GpuWorld(
             for (g in instanced) g.draw()
             for (tr in trees) { tr.update(ex, ez); tr.draw() }
         }
+
+        sacredLandmarks.draw(mvp, ex, ey, ez, fogK)
 
         GLES30.glBindVertexArray(0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)

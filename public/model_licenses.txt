@@ -1,37 +1,60 @@
-3D MODELS & LICENSES REGISTRY — Sigmex India: Battle Royale
-============================================================
+3D MODELS & LICENSES REGISTRY — Sigmex India: Battle Royale (v6 3.1.2)
+======================================================================
 
-1. PLAYABLE MEN OPERATIVES (11 Animated GLB Models)
-   Embedded glTF Metadata Check: `generator: FBX2glTF v0.9.7`, glTF `2.0`.
-   Attribution / License: Quaternius Modular Character Pack / User-supplied 3D GLB assets (CC0 1.0 Public Domain when sourced from Quaternius / Poly Pizza).
+1. PLAYABLE CHARACTERS (31 Optimized GLB Models — Male, Female, Monster)
+   Source: User-supplied 3D GLB assets (Grab3D / glTF 2.0) optimized for mobile
+   OpenGL ES 3.0 (~4,800 tris + 512px JPEG baseColor texture per character).
+   Native Walk & Run animations are preserved on all 30 rigged characters;
+   the remaining 9 combat/idle clips are supplied by the standalone shared
+   animation library (`animations/shared_char_anims.bin`).
 
-   - adventurer.glb       (Adventurer — FREE)      | glTF 2.0
-   - astronaut.glb        (Astronaut)              | glTF 2.0
-   - beach.glb            (Beach Runner)           | glTF 2.0
-   - businessman.glb      (Business Agent)         | glTF 2.0
-   - casual.glb           (Casual)                 | glTF 2.0
-   - farmer.glb           (Farmer)                 | glTF 2.0
-   - hoodie.glb           (Hoodie)                 | glTF 2.0
-   - king.glb             (Royal King)             | glTF 2.0
-   - punk.glb             (Street Punk)            | glTF 2.0
-   - swat.glb             (SWAT Operative)         | glTF 2.0
-   - worker.glb           (Industrial)             | glTF 2.0
+   NOTE FOR PLAY STORE COMPLIANCE:
+   Verify each individual Grab3D / third-party model's commercial-use license
+   (CC0 / Royalty-Free / Commercial Allowed) and keep download receipts before
+   publishing updates. Avoid trademarked or copyrighted character likenesses.
+
+   MALE (13 — Boxerman FREE):
+   - boxerman.glb         (BOXER — FREE)        | boxerman.glb
+   - man_1.glb            (ARJUN)               | man-1.glb
+   - man_tshirt.glb       (ROHAN)               | man-in-t-shirt-rigged-1.glb
+   - man_base.glb         (VIKRAM)              | man-base-character-rigged-1.glb
+   - man_rigged.glb       (KABIR)               | man-rigged-1.glb
+   - guitarist.glb        (ROCKSTAR)            | guitarist-man-1.glb
+   - businessman.glb      (AGENT)               | businessman-rigged.glb
+   - hooded_rogue.glb     (ROGUE)               | hooded-rogue-man-1.glb
+   - pirate.glb           (CORSAIR)             | pirate-rigged-1.glb
+   - soldier.glb          (COMMANDO)            | soldier-rigged.glb
+   - cyberpunk.glb        (NEON)                | cyberpunk-man.glb
+   - cyborg.glb           (CYBORG)              | cyborg-man.glb
+   - space_marine.glb     (TITAN)               | space-marine-rigged.glb
+
+   FEMALE (11 — Normal Girl FREE):
+   - normal_girl.glb      (ANANYA — FREE)       | normal-girl-1.glb
+   - girl_1.glb           (KAVYA)               | girl-1.glb
+   - jungle_explorer.glb  (RANGER)              | jungle-explorer-girl-1.glb
+   - christmas_elf.glb    (NOEL)                | christmas-elf-girl.glb
+   - elf_girl.glb         (SYLVA)               | elf-girl-1.glb
+   - druid_girl.glb       (VANA)                | druid-girl-1.glb
+   - female_soldier.glb   (SHAKTI)              | female-soldier-girl-1.glb
+   - female_knight.glb    (VALKYRIE)            | female-knight-girl-1.glb
+   - witch.glb            (MAYA)                | witch-rigged.glb
+   - queen.glb            (MAHARANI)            | queen-rigged-1.glb
+   - scifi_girl.glb       (NOVA)                | sci-fi-soldier-girl.glb
+
+   MONSTER (7):
+   - zombie.glb           (ZOMBIE)              | stylized-zombie-rigged.glb
+   - mummy.glb            (MUMMY)               | mummy-rigged-1.glb
+   - werewolf.glb         (WEREWOLF)            | werewolf-rigged.glb
+   - krampus.glb          (KRAMPUS)             | krampus-rigged-1.glb
+   - dragonkin.glb        (DRAGONKIN)           | dragonkin-premium.glb
+   - bone_fiend.glb       (BONE FIEND)          | premium-1.glb
+   - horror_monster.glb   (HORROR)              | horror-monster-premium-1.glb
 
 
-2. PLAYABLE WOMEN OPERATIVES (10 Animated GLB Models — Ultimate Modular Women Pack)
-   Source Pack: `Ultimate Modular Women Pack-glb (1).zip` (`generator: FBX2glTF v0.9.7`, glTF `2.0`).
-   Attribution / License: Ultimate Modular Women Pack by Quaternius (CC0 1.0 Public Domain: https://creativecommons.org/publicdomain/zero/1.0/). Trimmed to 11 runtime clips for mobile APK size optimization.
-
-   - w_adventurer.glb     (Anya — FREE)            | Adventurer.glb
-   - w_casual.glb         (Kavya)                  | Animated Woman.glb
-   - w_heroine.glb        (Tara)                   | Animated Woman-nIItLV9nxS.glb
-   - w_worker.glb         (Meera)                  | Worker.glb
-   - w_punk.glb           (Zoya)                   | Punk.glb
-   - w_suit.glb           (Ria)                    | Suit.glb
-   - w_soldier.glb        (Shakti)                 | Soldier.glb
-   - w_medieval.glb       (Rani)                   | Medieval.glb
-   - w_scifi.glb          (Nova)                   | Sci Fi Character.glb
-   - w_witch.glb          (Maya)                   | Witch.glb
+2. SACRED CULTURAL LANDMARKS (3 Optimized LMB Models — Showcase Only)
+   - mahadev.lmb + mahadev_tex.jpg   (Mahadev Ji — Jammu & Kashmir, 152m)
+   - ram.lmb                         (Shri Ram Ji — Kanyakumari sea, 152m, standing Kodanda pose + Rudraksha malas)
+   - hanuman.lmb + hanuman_tex.jpg   (Hanuman Ji — Kanyakumari sea, 84m)
 
 
 3. DRIVABLE VEHICLES (3 User-Provided 3D GLB Models)
@@ -47,7 +70,7 @@
 
 4. FOLIAGE & 3D GRASS MODELS (6 GLB/GMB + 4 Botanical Cutout Clumps)
    - bigflowergrass.gmb, biggathergrass.gmb, biggrass.gmb, flowergrass.gmb, grass.gmb, grass1.gmb (Khronos Blender / pygltflib)
-   - plant_1.png .. plant_4.png (multi-layered 3D grass cluster textures extracted from user-provided nature sheets: "2D Props Design" by Ann Paziuk & "Realistic nature stamps and plant brushes")
+   - plant_1.png .. plant_4.png (multi-layered 3D grass cluster textures extracted from user-provided nature sheets)
    - grass_patch.png (procedural alpha-cutout turf patch)
 
 

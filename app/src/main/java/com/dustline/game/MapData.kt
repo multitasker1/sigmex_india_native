@@ -361,6 +361,17 @@ class MapData(ctx: Context, onProgress: ((Float) -> Unit)? = null) {
                 )
             }
         }
+
+        // 5. Sacred Landmarks (Mahadev Ji in J&K, Ram Ji & Hanuman Ji in Kanyakumari ocean)
+        for (sp in SacredLandmarks.SPECS) {
+            val yBase = SacredLandmarks.worldPosY(sp, td)
+            val pTop = yBase + (if (sp.inSea) 0.25f else 1.1f)
+            val pr = sp.baseRadius * 1.12f
+            val ph = if (sp.inSea) 6.5f else 7.5f
+            insertBox(pgrid, makeRotBox(sp.worldX, sp.worldZ, pr, pr, pTop - ph, pTop, sp.yawRad))
+            val bodyR = sp.baseRadius * 0.72f
+            insertBox(bgrid, makeRotBox(sp.worldX, sp.worldZ, bodyR, bodyR, yBase, yBase + sp.targetHeight, sp.yawRad))
+        }
     }
 
     private fun buildHouseSpots() {

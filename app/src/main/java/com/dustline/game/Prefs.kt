@@ -32,7 +32,7 @@ object Prefs {
     @Volatile var bloom = true          // PostFx.kt: bright-pass bloom (mid / high graphics)
     @Volatile var ao = true             // PostFx.kt: screen-space ambient occlusion (high graphics)
     @Volatile var shadows = true        // real-time sun shadows (ShadowMap.kt)
-    @Volatile var thirdPerson = false   // camera behind the player on foot (native extra)
+    @Volatile var thirdPerson = true    // camera behind the player on foot (default 3rd person)
     @Volatile var gfx = "mid"          // low / mid / high : render resolution
     @Volatile var difficulty = "normal" // easy / normal / hard : bot spread + damage (HTML botShoot)
 
@@ -83,7 +83,7 @@ object Prefs {
     fun resetAll() {
         resetSens(); resetPick(); resetHud()
         vol = 80; music = true; sfx = true; vib = true; gfx = "mid"; difficulty = "normal"
-        minimap = true; shadows = true; bloom = true; ao = true; thirdPerson = false
+        minimap = true; shadows = true; bloom = true; ao = true; thirdPerson = true
     }
 
     /** Free Camera sensitivity: look speed while the FIRE button is held (150 = default feel, so the default is unchanged). */
@@ -117,7 +117,7 @@ object Prefs {
             vol = j.optInt("vol", vol); music = j.optBoolean("music", music); sfx = j.optBoolean("sfx", sfx); vib = j.optBoolean("vib", vib)
             pickMedkit = j.optBoolean("pickMedkit", true); pickMushroom = j.optBoolean("pickMushroom", true)
             pickAmmo = j.optBoolean("pickAmmo", true); pickArmor = j.optBoolean("pickArmor", true); pickGrenade = j.optBoolean("pickGrenade", true)
-            pickFast = j.optBoolean("pickFast", false); minimap = j.optBoolean("minimap", true); thirdPerson = j.optBoolean("third", false); shadows = j.optBoolean("shadows", true); bloom = j.optBoolean("bloom", true); ao = j.optBoolean("ao", true); hudLoad(j.optJSONObject("hud"), j.optInt("hudVer", 0)); gfx = j.optString("gfx", "mid"); difficulty = j.optString("difficulty", "normal").let { if (it == "easy" || it == "hard") it else "normal" }
+            pickFast = j.optBoolean("pickFast", false); minimap = j.optBoolean("minimap", true); thirdPerson = j.optBoolean("third", true); shadows = j.optBoolean("shadows", true); bloom = j.optBoolean("bloom", true); ao = j.optBoolean("ao", true); hudLoad(j.optJSONObject("hud"), j.optInt("hudVer", 0)); gfx = j.optString("gfx", "mid"); difficulty = j.optString("difficulty", "normal").let { if (it == "easy" || it == "hard") it else "normal" }
         } catch (e: Exception) { }
         // a damaged / old save can never give an out-of-range value
         sg = sg.coerceIn(0, 200); rd = rd.coerceIn(0, 200); s2 = s2.coerceIn(0, 200); s4 = s4.coerceIn(0, 200); sn = sn.coerceIn(0, 200)

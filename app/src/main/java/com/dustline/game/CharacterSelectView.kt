@@ -8,8 +8,8 @@ import kotlin.math.abs
 import kotlin.math.ceil
 
 /**
- * Operative Roster screen showing all 21 animated 3D characters (11 Men + 10 Women) with live 3D preview BEFORE buying.
- * Left 68% = filter tabs [ALL | MEN | WOMEN] + scrollable wooden roster cards.
+ * Operative Roster screen showing all 31 animated 3D characters (Male, Female, Monster) with live 3D preview BEFORE buying.
+ * Left 68% = filter tabs [ALL | MALE | FEMALE | MONSTER] + scrollable wooden roster cards.
  * Right 32% = live rotating 3D model; nameplate sits at the bottom next to the BUY/EQUIP/ACTIVE button (never over the face).
  */
 class CharacterSelectView(ctx: Context) : View(ctx) {
@@ -28,13 +28,13 @@ class CharacterSelectView(ctx: Context) : View(ctx) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bar = ProfileBar()
     private val cardHits = ArrayList<Pair<RectF, Character>>()
-    private val tabRects = Array(3) { RectF() }
+    private val tabRects = Array(4) { RectF() }
     private val backRect = RectF()
     private val actRect = RectF()
     private val yesRect = RectF()
     private val noRect = RectF()
     private var pressedId: String? = null
-    private var pressedCtrl = -1 // 100=back, 101=act, 200=yes, 201=no, 300..302=tabs
+    private var pressedCtrl = -1 // 100=back, 101=act, 200=yes, 201=no, 300..303=tabs
     private var previewCharId: String? = null
     private var lastPreviewSent: String? = null
     private var pendingUnlock: Character? = null
@@ -42,7 +42,7 @@ class CharacterSelectView(ctx: Context) : View(ctx) {
     private var dragLastX = 0f
 
     // Filter + scrolling on left 68%
-    private var filterTab = 0 // 0 = ALL, 1 = MEN, 2 = WOMEN
+    private var filterTab = 0 // 0 = ALL, 1 = MALE, 2 = FEMALE, 3 = MONSTER
     private var gridScroll = 0f
     private var maxGridScroll = 0f
     private var gridTopY = 0f
@@ -53,8 +53,9 @@ class CharacterSelectView(ctx: Context) : View(ctx) {
     private var lastY = 0f
 
     private fun visibleChars(): List<Character> = when (filterTab) {
-        1 -> Characters.ALL.filter { !it.female }
-        2 -> Characters.ALL.filter { it.female }
+        1 -> Characters.ALL.filter { it.category == CharCategory.MALE }
+        2 -> Characters.ALL.filter { it.category == CharCategory.FEMALE }
+        3 -> Characters.ALL.filter { it.category == CharCategory.MONSTER }
         else -> Characters.ALL
     }
 
@@ -109,16 +110,17 @@ class CharacterSelectView(ctx: Context) : View(ctx) {
             8.5f * d, hdrR.width() * 0.78f, mainCol = Ui.GREEN_LIGHT, spacing = 0.10f, tech = false
         )
 
-        // Filter pills: ALL (21) | MEN (11) | WOMEN (10)
+        // Filter pills: ALL (31) | MALE (13) | FEMALE (11) | MONSTER (7)
         val padX = 14f * d
         val tabTop = topH + 6f * d
         val tabH = 30f * d
-        val tabGap = 8f * d
-        val tabW = (panelSplit - padX * 2f - tabGap * 2f) / 3f
-        val menN = Characters.ALL.count { !it.female }
-        val womenN = Characters.ALL.count { it.female }
-        val tabLabels = arrayOf("ALL (${Characters.ALL.size})", "MEN ($menN)", "WOMEN ($womenN)")
-        for (ti in 0..2) {
+        val tabGap = 6f * d
+        val tabW = (panelSplit - padX * 2f - tabGap * 3f) / 4f
+        val maleN = Characters.ALL.count { it.category == CharCategory.MALE }
+        val femaleN = Characters.ALL.count { it.category == CharCategory.FEMALE }
+        val monsterN = Characters.ALL.count { it.category == CharCategory.MONSTER }
+        val tabLabels = arrayOf("ALL (${Characters.ALL.size})", "MALE ($maleN)", "FEMALE ($femaleN)", "MONSTER ($monsterN)")
+        for (ti in 0..3) {
             val tl = padX + ti * (tabW + tabGap)
             tabRects[ti].set(tl, tabTop, tl + tabW, tabTop + tabH)
             val active = filterTab == ti
@@ -130,7 +132,7 @@ class CharacterSelectView(ctx: Context) : View(ctx) {
             )
             WoodUi.drawText3dFit(
                 c, tabLabels[ti], tabRects[ti].centerX(), tabRects[ti].centerY() + 4.5f * d,
-                11.5f * d, tabRects[ti].width() * 0.86f,
+                10.5f * d, tabRects[ti].width() * 0.88f,
                 mainCol = if (active) 0xFFFFF5C0.toInt() else Color.WHITE
             )
         }
@@ -283,7 +285,7 @@ class CharacterSelectView(ctx: Context) : View(ctx) {
             c, previewChr.name, namePlaque.centerX(), namePlaque.centerY() + 1.5f * d,
             12f * d, namePlaque.width() * 0.88f, mainCol = 0xFFFFF3C4.toInt()
         )
-        val roleSub = (if (previewChr.female) "FEMALE" else "MALE") + " · " +
+        val roleSub = previewChr.category.label + " · " +
             (if (previewChr.price <= 0) "FREE" else if (pOwned) "OWNED" else "$${previewChr.price}")
         WoodUi.drawText3dFit(
             c, roleSub, namePlaque.centerX(), namePlaque.bottom - 5.5f * d,
@@ -367,7 +369,7 @@ class CharacterSelectView(ctx: Context) : View(ctx) {
         }
         if (backRect.contains(x, y)) return 100
         if (actRect.contains(x, y)) return 101
-        for (i in 0..2) if (tabRects[i].contains(x, y)) return 300 + i
+        for (i in 0..3) if (tabRects[i].contains(x, y)) return 300 + i
         return -1
     }
 
@@ -434,7 +436,7 @@ class CharacterSelectView(ctx: Context) : View(ctx) {
                             }
                             invalidate()
                         }
-                        in 300..302 -> {
+                        in 300..303 -> {
                             filterTab = pc - 300
                             gridScroll = 0f
                             onSound?.invoke("pickup")

@@ -47,9 +47,6 @@ class LoadingView(ctx: Context) : View(ctx) {
             val crop = Rect(sl, st, (sl + vw).toInt().coerceAtMost(art.width), (st + vh).toInt().coerceAtMost(art.height))
             c.drawBitmap(art, crop, RectF(0f, 0f, w, h), paint)
         }
-        // Subtle lower-edge contrast only behind progress bar & badge so the sky & battlefield stay crystal clear
-        paint.shader = LinearGradient(0f, h * 0.84f, 0f, h, 0x00000000, 0x5E000000, Shader.TileMode.CLAMP)
-        c.drawRect(0f, h * 0.84f, w, h, paint); paint.shader = null
 
         val barL = w * 0.16f; val barR = w * 0.84f
         val barH = (h * 0.028f).coerceIn(14f * d, 24f * d)

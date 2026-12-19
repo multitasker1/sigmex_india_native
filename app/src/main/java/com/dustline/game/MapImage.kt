@@ -100,6 +100,13 @@ class MapImage(ctx0: Context, private val map: MapData) {
             val lz = xz[1] + lm.dz + (sh?.get(1) ?: 0f)
             c.drawCircle(toPx(lx, size), toPx(lz, size), lr, p)
         }
+
+        // Sacred Landmarks (Mahadev Ji, Ram Ji, Hanuman Ji) as radiant saffron-gold markers
+        p.color = 0xFFFF9800.toInt()
+        val sr = maxOf(2.8f, size * 0.0062f)
+        for (sp in SacredLandmarks.SPECS) {
+            c.drawCircle(toPx(sp.worldX, size), toPx(sp.worldZ, size), sr, p)
+        }
         return bmp
     }
 }

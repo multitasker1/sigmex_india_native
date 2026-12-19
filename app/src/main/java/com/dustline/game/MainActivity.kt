@@ -2,6 +2,7 @@ package com.dustline.game
 
 import android.net.Uri
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -64,6 +65,9 @@ class MainActivity : AppCompatActivity() {
     }
     private var mapLoadFailed = false   // match-map loading showed an error: BACK must lead to the lobby, not only "press again to exit"
     private var wentBackground = false
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var pendingPlaneSpeech = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,9 +85,23 @@ class MainActivity : AppCompatActivity() {
         AdSdk.resumeMusic = { if (::music.isInitialized) music.resume() }
         profile = Store.loadProfile(this)
         if (account != null && account?.ownsChar(profile.char) != true) {
-            profile.char = "adventurer"
+            profile.char = "boxerman"
             Store.saveProfile(this, profile)
         }
+        try {
+            tts = TextToSpeech(this) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    tts?.language = java.util.Locale.US
+                    tts?.setSpeechRate(0.94f)
+                    tts?.setPitch(1.0f)
+                    ttsReady = true
+                    if (pendingPlaneSpeech) {
+                        pendingPlaneSpeech = false
+                        speakPlaneAnnouncement()
+                    }
+                }
+            }
+        } catch (_: Throwable) { }
         DpStore.load(this)
         ads = AdManager(this, AdManager.DIAMOND_UNIT_IDS, "diamonds")
         coinAds = AdManager(this, AdManager.COIN2X_UNIT_IDS, "coins2x")
@@ -265,6 +283,7 @@ class MainActivity : AppCompatActivity() {
     private fun afterBoot() {
         loading.visibility = View.GONE
         if (account == null) showIdScreen() else showLobby()
+        prewarmMatchAssets()
         // UMP consent form first (EEA / UK / CH), then AdMob init + preload of all ad units
         ConsentManager.gather(this) {
             ads.start(); coinAds.start(); levelAds.start()
@@ -336,7 +355,7 @@ class MainActivity : AppCompatActivity() {
         idScreen = v
         v.onConfirm = { name ->
             account = Store.create(this, name)
-            profile.char = "adventurer"
+            profile.char = "boxerman"
             Store.saveProfile(this, profile)
             root.removeView(v); idScreen = null
             showLobby()
@@ -503,46 +522,96 @@ class MainActivity : AppCompatActivity() {
         charSel.visibility = View.VISIBLE; charSel.invalidate()
     }
 
-    private var cachedMapImg: MapImage? = null
+    @Volatile private var cachedMapImg: MapImage? = null
+    @Volatile private var prewarmProgress = 0f
+    @Volatile private var prewarmError: Throwable? = null
+    @Volatile private var prewarmThread: Thread? = null
+    private val prewarmLock = Object()
+
+    private fun prewarmMatchAssets() {
+        if (mapData != null && cachedMapImg != null) return
+        synchronized(prewarmLock) {
+            if (mapData != null && cachedMapImg != null) return
+            if (prewarmThread?.isAlive == true) return
+            prewarmError = null
+            prewarmProgress = 0f
+            val t = Thread({
+                try {
+                    val map = MapData(this) { p -> prewarmProgress = p * 0.85f }
+                    HudIcons.preload(this)
+                    prewarmProgress = 0.92f
+                    val img = MapImage(this, map)
+                    synchronized(prewarmLock) {
+                        mapData = map
+                        cachedMapImg = img
+                        prewarmProgress = 1f
+                        prewarmLock.notifyAll()
+                    }
+                } catch (e: Throwable) {
+                    android.util.Log.e("MainActivity", "Match prewarm failed", e)
+                    synchronized(prewarmLock) {
+                        prewarmError = e
+                        prewarmLock.notifyAll()
+                    }
+                }
+            }, "SigmexPrewarm").apply { priority = Thread.NORM_PRIORITY - 1 }
+            prewarmThread = t
+            t.start()
+        }
+    }
 
     /** START -> loading screen with REAL progress while the island map is parsed -> 3D match (OpenGL ES). */
     private fun startMatchLoading() {
         hideAvatar(); lobby.visibility = View.GONE
         music.play(MusicManager.Track.LOADING)
         mapLoadFailed = false
-        loading.clearError(); loading.setLabel("LOADING ISLAND"); loading.setProgress(0f); loading.visibility = View.VISIBLE
+        loading.clearError(); loading.setLabel("LOADING ISLAND"); loading.setProgress(prewarmProgress); loading.visibility = View.VISIBLE
         val cached = mapData
-        if (cached != null) {
-            loading.setProgress(1f)
-            bannerHandler.postDelayed({
-                if (!isFinishing && !isDestroyed && beginMatch(cached)) loading.visibility = View.GONE
-            }, 300L)
+        val cachedImg = cachedMapImg
+        if (cached != null && cachedImg != null) {
+            loading.setProgress(0.96f)
+            beginMatch(cached, true, cachedImg)
             return
         }
-        Thread {
-            try {
-                val map = MapData(this) { p -> runOnUiThread { loading.setProgress(p * 0.85f) } }
-                HudIcons.preload(this)
-                runOnUiThread { loading.setProgress(0.92f) }
-                val img = MapImage(this, map)
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    mapData = map
-                    cachedMapImg = img
-                    if (beginMatch(map, true, img)) {
-                        loading.setProgress(1f)
-                        bannerHandler.postDelayed({ loading.visibility = View.GONE }, 350L)
+        prewarmMatchAssets()
+        Thread({
+            var lastShown = -1f
+            while (true) {
+                val m = mapData
+                val img = cachedMapImg
+                val err = prewarmError
+                val alive = prewarmThread?.isAlive == true
+                if (m != null && img != null) {
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        loading.setProgress(0.96f)
+                        beginMatch(m, true, img)
                     }
+                    return@Thread
                 }
-            } catch (e: Throwable) {
-                android.util.Log.e("MainActivity", "Match load failed", e)
-                runOnUiThread {
-                    mapLoadFailed = true
-                    loading.showError("Map error: ${e.message ?: e.javaClass.simpleName}")
-                    loading.onRetry = { loading.onRetry = { beginBoot() }; startMatchLoading() }
+                if (err != null && !alive) {
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        mapLoadFailed = true
+                        loading.showError("Map error: ${err.message ?: err.javaClass.simpleName}")
+                        loading.onRetry = {
+                            synchronized(prewarmLock) { prewarmError = null; prewarmThread = null }
+                            loading.onRetry = { beginBoot() }
+                            startMatchLoading()
+                        }
+                    }
+                    return@Thread
+                }
+                val p = prewarmProgress
+                if (p > lastShown + 0.01f) {
+                    lastShown = p
+                    runOnUiThread { if (!isFinishing && !isDestroyed) loading.setProgress(p) }
+                }
+                synchronized(prewarmLock) {
+                    try { prewarmLock.wait(24L) } catch (_: InterruptedException) {}
                 }
             }
-        }.start()
+        }, "SigmexMatchWait").start()
     }
 
     private var defeatMusicStarted = false
@@ -556,11 +625,24 @@ class MainActivity : AppCompatActivity() {
                 { r -> leaveMatch(r) }, { r -> applyResult(r) }, { restartMatch() }, { openSettings(true) },
                 warm, { mapData?.let { beginMatch(it, false) } }, { sum -> showResult(sum) },
                 img,
-                { if (!defeatMusicStarted) { defeatMusicStarted = true; music.play(MusicManager.Track.DEFEAT) } }
+                { if (!defeatMusicStarted) { defeatMusicStarted = true; music.play(MusicManager.Track.DEFEAT) } },
+                {
+                    if (!isFinishing && !isDestroyed && !mapLoadFailed) {
+                        loading.setProgress(1f)
+                        loading.visibility = View.GONE
+                    }
+                },
+                { speakPlaneAnnouncement() }
             )
             g.setCharacter(profile.char)
             game = g
             root.addView(g, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            bannerHandler.postDelayed({
+                if (!isFinishing && !isDestroyed && !mapLoadFailed && game === g && loading.visibility == View.VISIBLE) {
+                    loading.setProgress(1f)
+                    loading.visibility = View.GONE
+                }
+            }, 2500L)
             // one ad per match: it plays at the START of the 30 s pre-match warm-up (lobby wait). The real match (warm = false) never shows an ad.
             if (warm) { matchAdShown = false; scheduleWarmupAd(g, 0) }
             music.play(MusicManager.Track.NONE)
@@ -729,7 +811,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onPause() { Prefs.save(this); music.pause(); game?.onPause(); if (avatar.visibility == View.VISIBLE) avatar.onPause(); super.onPause() }
+    private fun speakPlaneAnnouncement() {
+        if (!Prefs.sfx || isFinishing || isDestroyed) return
+        val engine = tts
+        if (engine == null || !ttsReady) {
+            pendingPlaneSpeech = true
+            return
+        }
+        try {
+            val line = "This represents Indian divine culture. It is a showcase only gameplay. Enjoy and learn about the divine sanskriti of India."
+            engine.speak(line, TextToSpeech.QUEUE_FLUSH, null, "plane_intro")
+        } catch (_: Throwable) { }
+    }
+
+    override fun onPause() { Prefs.save(this); music.pause(); tts?.stop(); game?.onPause(); if (avatar.visibility == View.VISIBLE) avatar.onPause(); super.onPause() }
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) wentBackground = true
@@ -761,6 +856,7 @@ class MainActivity : AppCompatActivity() {
         if (::nativeAd.isInitialized) nativeAd.stop()
         bannerHandler.removeCallbacksAndMessages(null)
         if (::bannerAds.isInitialized) bannerAds.stop()
+        try { tts?.stop(); tts?.shutdown(); tts = null } catch (_: Throwable) { }
         super.onDestroy()
     }
 }

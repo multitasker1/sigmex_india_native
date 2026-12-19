@@ -20,7 +20,7 @@ class LobbyAvatarView(ctx: Context) : GLSurfaceView(ctx) {
         const val CHAR_SCALE = 1.38f // GLB character height ~1.82m -> ~2.51 units (~76% of screen height)
         const val FEET_GAP = 0.105f
     }
-    @Volatile var charId = "adventurer"
+    @Volatile var charId = "boxerman"
     @Volatile var panel = false
     @Volatile var panelFrac = 0.30f
     @Volatile var panelLeft = false
@@ -47,7 +47,7 @@ class LobbyAvatarView(ctx: Context) : GLSurfaceView(ctx) {
         private fun initBg() {
             val vs = "#version 300 es\nuniform vec4 uCrop; out vec2 vUv;\nvoid main(){ vec2 p = vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2));" +
                 " vUv = vec2(p.x, 1.0-p.y) * uCrop.xy + uCrop.zw; gl_Position = vec4(p*2.0-1.0, 0.0, 1.0); }"
-            val fs = "#version 300 es\nprecision mediump float; uniform sampler2D uTex; in vec2 vUv; out vec4 o;\nvoid main(){ vec3 c = texture(uTex, vUv).rgb; o = vec4(c * vec3(0.84, 0.96, 1.05), 1.0); }"
+            val fs = "#version 300 es\nprecision mediump float; uniform sampler2D uTex; in vec2 vUv; out vec4 o;\nvoid main(){ vec3 c = texture(uTex, vUv).rgb; o = vec4(c, 1.0); }"
             bgProg = GL.glCreateProgram()
             GL.glAttachShader(bgProg, sh(GL.GL_VERTEX_SHADER, vs)); GL.glAttachShader(bgProg, sh(GL.GL_FRAGMENT_SHADER, fs)); GL.glLinkProgram(bgProg)
             try {
